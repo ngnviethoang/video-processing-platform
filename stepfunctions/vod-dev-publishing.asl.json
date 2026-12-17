@@ -1,0 +1,308 @@
+{
+  "Comment": "VOD Publishing workflow: validate MediaConvert outputs, optionally archive S3 source and register MediaPackage VOD asset, persist DynamoDB record, notify SQS and SNS.",
+  "QueryLanguage": "JSONata",
+  "StartAt": "OutputValidate",
+  "States": {
+    "OutputValidate": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "TimeoutSeconds": 30,
+      "Arguments": {
+        "FunctionName": "arn:aws:lambda:ap-southeast-1:<PROJECT_ID>:function:vod-dev-output-validate:$LATEST",
+        "Payload": "{% $states.input %}"
+      },
+      "Output": "{% $states.result.Payload %}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Output": {
+            "guid": "{% $exists($states.input.guid) ? $states.input.guid : ($exists($states.context.Execution.Input.guid) ? $states.context.Execution.Input.guid : null) %}",
+            "Error": "{% $states.errorOutput.Error %}",
+            "Cause": "{% $states.errorOutput.Cause %}"
+          },
+          "Next": "ErrorHandler"
+        }
+      ],
+      "Next": "ArchiveChoice"
+    },
+    "ArchiveChoice": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $exists($states.input.archiveSource) ? ($uppercase($string($states.input.archiveSource)) in ['GLACIER', 'DEEP_ARCHIVE']) : false %}",
+          "Next": "ArchiveSource"
+        }
+      ],
+      "Default": "MediaPackageChoice"
+    },
+    "ArchiveSource": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "TimeoutSeconds": 30,
+      "Arguments": {
+        "FunctionName": "arn:aws:lambda:ap-southeast-1:<PROJECT_ID>:function:vod-dev-archive-source:$LATEST",
+        "Payload": "{% $states.input %}"
+      },
+      "Output": "{% $states.result.Payload %}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Output": {
+            "guid": "{% $exists($states.input.guid) ? $states.input.guid : ($exists($states.context.Execution.Input.guid) ? $states.context.Execution.Input.guid : null) %}",
+            "Error": "{% $states.errorOutput.Error %}",
+            "Cause": "{% $states.errorOutput.Cause %}"
+          },
+          "Next": "ErrorHandler"
+        }
+      ],
+      "Next": "MediaPackageChoice"
+    },
+    "MediaPackageChoice": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $exists($states.input.enableMediaPackage) ? $states.input.enableMediaPackage = true : false %}",
+          "Next": "MediaPackageAssets"
+        }
+      ],
+      "Default": "DynamoUpdate"
+    },
+    "MediaPackageAssets": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "TimeoutSeconds": 30,
+      "Arguments": {
+        "FunctionName": "arn:aws:lambda:ap-southeast-1:<PROJECT_ID>:function:vod-dev-mediapackage-assets:$LATEST",
+        "Payload": "{% $states.input %}"
+      },
+      "Output": "{% $states.result.Payload %}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Output": {
+            "guid": "{% $exists($states.input.guid) ? $states.input.guid : ($exists($states.context.Execution.Input.guid) ? $states.context.Execution.Input.guid : null) %}",
+            "Error": "{% $states.errorOutput.Error %}",
+            "Cause": "{% $states.errorOutput.Cause %}"
+          },
+          "Next": "ErrorHandler"
+        }
+      ],
+      "Next": "DynamoUpdate"
+    },
+    "DynamoUpdate": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "TimeoutSeconds": 30,
+      "Arguments": {
+        "FunctionName": "arn:aws:lambda:ap-southeast-1:<PROJECT_ID>:function:vod-dev-dynamo-update:$LATEST",
+        "Payload": "{% $states.input %}"
+      },
+      "Output": "{% $states.result.Payload %}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Output": {
+            "guid": "{% $exists($states.input.guid) ? $states.input.guid : ($exists($states.context.Execution.Input.guid) ? $states.context.Execution.Input.guid : null) %}",
+            "Error": "{% $states.errorOutput.Error %}",
+            "Cause": "{% $states.errorOutput.Cause %}"
+          },
+          "Next": "ErrorHandler"
+        }
+      ],
+      "Next": "SqsChoice"
+    },
+    "SqsChoice": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $exists($states.input.enableSqs) ? $states.input.enableSqs = true : false %}",
+          "Next": "SqsPublish"
+        }
+      ],
+      "Default": "SnsChoice"
+    },
+    "SqsPublish": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "TimeoutSeconds": 30,
+      "Arguments": {
+        "FunctionName": "arn:aws:lambda:ap-southeast-1:<PROJECT_ID>:function:vod-dev-sqs-publish:$LATEST",
+        "Payload": "{% $states.input %}"
+      },
+      "Output": "{% $states.result.Payload %}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Output": {
+            "guid": "{% $exists($states.input.guid) ? $states.input.guid : ($exists($states.context.Execution.Input.guid) ? $states.context.Execution.Input.guid : null) %}",
+            "Error": "{% $states.errorOutput.Error %}",
+            "Cause": "{% $states.errorOutput.Cause %}"
+          },
+          "Next": "ErrorHandler"
+        }
+      ],
+      "Next": "SnsChoice"
+    },
+    "SnsChoice": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $exists($states.input.enableSns) ? $states.input.enableSns = true : false %}",
+          "Next": "SnsPublish"
+        }
+      ],
+      "Default": "PublishComplete"
+    },
+    "SnsPublish": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "TimeoutSeconds": 30,
+      "Arguments": {
+        "FunctionName": "arn:aws:lambda:ap-southeast-1:<PROJECT_ID>:function:vod-dev-sns-publish:$LATEST",
+        "Payload": "{% $states.input %}"
+      },
+      "Output": "{% $states.result.Payload %}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Output": {
+            "guid": "{% $exists($states.input.guid) ? $states.input.guid : ($exists($states.context.Execution.Input.guid) ? $states.context.Execution.Input.guid : null) %}",
+            "Error": "{% $states.errorOutput.Error %}",
+            "Cause": "{% $states.errorOutput.Cause %}"
+          },
+          "Next": "ErrorHandler"
+        }
+      ],
+      "Next": "PublishComplete"
+    },
+    "PublishComplete": {
+      "Type": "Succeed"
+    },
+    "ErrorHandler": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "TimeoutSeconds": 30,
+      "Arguments": {
+        "FunctionName": "arn:aws:lambda:ap-southeast-1:<PROJECT_ID>:function:vod-dev-error-handler:$LATEST",
+        "Payload": "{% $states.input %}"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Output": "{% $states.result.Payload %}",
+      "Next": "WorkflowFailed"
+    },
+    "WorkflowFailed": {
+      "Type": "Fail",
+      "Error": "PublishingWorkflowError",
+      "Cause": "{% $exists($states.input.errorMessage) ? $substring($string($states.input.errorMessage), 0, 500) : 'VOD publishing workflow failed' %}"
+    }
+  }
+}

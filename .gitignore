@@ -1,0 +1,59 @@
+# Lambda Layer & deployment archives (rebuildable from layers/ and lambdas/)
+*.zip
+
+# Python artifacts & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Terraform IaC (keep .terraform.lock.hcl tracked when infra/ is added)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+*.tfplan
+
+# Secrets, local config overrides & private keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*credentials*.json
+*.local.json
+
+# Sample media, generated outputs & temporary scratch files
+scratch/
+*.mp4
+*.mov
+*.m4v
+*.mpg
+*.m2ts
+*.m3u8
+*.mpd
+*.ts
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
