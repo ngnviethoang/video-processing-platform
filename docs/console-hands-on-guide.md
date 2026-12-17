@@ -1,6 +1,6 @@
 # Hướng dẫn Hands-On trên AWS Management Console: Video on Demand on AWS
 
-Tài liệu hướng dẫn từng bước (**Step-by-Step**) để tự triển khai thủ công trên **AWS Management Console** toàn bộ kiến trúc tham chiếu [**Video on Demand on AWS**](https://docs.aws.amazon.com/solutions/latest/video-on-demand-on-aws/solution-overview.html), kèm giải thích kỹ thuật, các lưu ý bảo mật (`aws-media-services` best practices) và mẹo bảo vệ **$104 credit** trong môi trường `dev`.
+Tài liệu hướng dẫn từng bước (**Step-by-Step**) để tự triển khai thủ công trên **AWS Management Console** toàn bộ kiến trúc tham chiếu [**Video on Demand on AWS**](https://docs.aws.amazon.com/solutions/latest/video-on-demand-on-aws/solution-overview.html), kèm giải thích kỹ thuật, các lưu ý bảo mật (`aws-media-services` best practices) và mẹo bảo vệ **\$104 credit** trong môi trường `dev`. *(Xem thêm tổng quan dự án tại [README.md](../README.md) và trình mô phỏng luồng trực quan tại [vod-workflow-simulator.html](./vod-workflow-simulator.html)).*
 
 ---
 
@@ -19,24 +19,26 @@ Tài liệu hướng dẫn từng bước (**Step-by-Step**) để tự triển 
 
 ---
 
-## Tiến độ triển khai thực tế (Live Sync: 2026-12-17)
+## Tiến độ triển khai thực tế (Live Audit Sync: 2026-12-17)
 
-| Chặng / Bước | Trạng thái | Tài nguyên thực tế đã tạo trên AWS (`<PROJECT_ID>`) |
+| Chặng / Bước | Trạng thái | Tài nguyên thực tế đã tạo & xác thực trên AWS (`<PROJECT_ID>`) |
 |---|---|---|
-| **Bước 1:** Tạo 2 S3 Buckets (`ap-southeast-1`) | ✅ Hoàn tất | `vod-dev-source-<PROJECT_ID>`, `vod-dev-destination-<PROJECT_ID>` (`BucketOwnerEnforced`, Block Public Access, `SSE-S3` + Bucket Key) |
-| **Bước 2.1:** Response Headers Policy | ✅ Hoàn tất | `vod-dev-cors-security-headers` (ID: `<RESPONSE_HEADERS_POLICY_ID>`, `Allow-Headers: Range, Origin, Authorization`) |
-| **Bước 2.2:** CloudFront Distribution & OAC | ✅ Hoàn tất | Distribution **`<CLOUDFRONT_DIST_ID>`** (`vod-dev-cdn`), Domain: `https://<CLOUDFRONT_DOMAIN>`, OAC: `<CLOUDFRONT_OAC_ID>`, `Pay-as-you-go`, `PriceClass_All`, `Deployed` |
-| **Bước 2.3:** Cache Behaviors (`*.m3u8`, `*.mpd`) | ✅ Hoàn tất | `0: *.m3u8` (`Compress: true`), `1: *.mpd` (`Compress: true`), `2: Default (*)` (`Compress: false`) |
-| **Bước 2.4:** Destination S3 Bucket Policy | ✅ Hoàn tất | CloudFront tự động gắn policy OAC với `AWS:SourceArn` của `<CLOUDFRONT_DIST_ID>` |
-| **Bước 3:** MediaConvert Role & Job Templates | ✅ Hoàn tất | Role `vod-dev-mediaconvert-role` (`vod-dev-mediaconvert-s3-policy`, Trust + `sts:TagSession` + `SourceArn`/`SourceAccount`); 3 Templates: `vod-dev-720p-hls` (4 rungs), `vod-dev-1080p-hls` (5 rungs), `vod-dev-2160p-hls` (6 rungs) |
-| **Bước 4:** Checkpoint 1 (Test Transcode) | ✅ Hoàn tất | Job `<TEST_JOB_ID>` (`vod-dev-720p-hls`) `COMPLETE`; Output `test-01/sample.m3u8` (`720p`→`270p`) tại `https://<CLOUDFRONT_DOMAIN>/test-01/sample.m3u8` |
-| **Bước 5–6 (Chặng 2):** DynamoDB, SNS Topics, SQS Queues | ✅ Hoàn tất | DynamoDB `vod-dev-jobs` (`ACTIVE`, `PAY_PER_REQUEST`); 3 SNS topics (`Confirmed`); SQS `vod-dev-output` (`20s` long polling, DLQ `vod-dev-output-dlq`, `maxReceiveCount: 3`) |
-| **Bước 7.1 (Chặng 2):** Build & Upload MediaInfo Layer | ✅ Hoàn tất | `vod-dev-mediainfo-layer:1` (`arn:aws:lambda:ap-southeast-1:<PROJECT_ID>:layer:vod-dev-mediainfo-layer:1`, `x86_64`, `python3.12`) |
-| **Bước 7.2 (Chặng 2):** Lambda Functions & IAM Roles | ✅ Hoàn tất | Đủ 14/14 Lambda (`python3.12`, `x86_64`) trong `lambdas/` + 14 IAM Roles Least-Privilege; Checkpoint 2 passed (`input-validate`, `mediainfo`, `profiler`) |
-| **Bước 8.1 (Chặng 3):** Tạo 3 SFN IAM Roles & ASL Definitions | ✅ Hoàn tất | 3 Roles tạo qua CLI (`vod-dev-ingest-sfn-role`, `vod-dev-processing-sfn-role`, `vod-dev-publishing-sfn-role` với `SourceArn`/`SourceAccount`); 3 files `.asl.json` (`JSONata`) trong `stepfunctions/` đã validate `OK` |
-| **Bước 8.2 (Chặng 3):** Tạo 3 Step Functions State Machines | ⬜ Đang làm | Chờ tạo trên Console (`vod-dev-ingest`, `vod-dev-processing`, `vod-dev-publishing` — Type: `Standard`, Logging: `Off`) |
-| **Bước 9–10 (Chặng 3):** S3 Event, EventBridge & Checkpoint 3 | ⬜ Chưa làm | Chưa gắn S3 Event Notification và EventBridge Rules |
-| **Bước 11–12 (Chặng 4):** MediaPackage VOD & Terraform IaC | ⬜ Chưa làm | Chưa có tài nguyên nào (chưa có `infra/`) |
+| **Bước 1:** Tạo 2 S3 Buckets (`ap-southeast-1`) | ✅ Hoàn tất | `vod-dev-source-<PROJECT_ID>`, `vod-dev-destination-<PROJECT_ID>` (`General purpose`, `BucketOwnerEnforced`, 4/4 Block Public Access, `SSE-S3` + Bucket Key, chặn `SSE-C`, chưa tạo Lifecycle rules) |
+| **Bước 2.1:** Response Headers Policy | ✅ Hoàn tất | `vod-dev-cors-security-headers` (ID: `<RESPONSE_HEADERS_POLICY_ID>`, `Allow-Headers: Range, Origin, Authorization`, `OriginOverride: true` + 4 Security headers `Override: true`) |
+| **Bước 2.2:** CloudFront Distribution & OAC | ✅ Hoàn tất | Distribution **`<CLOUDFRONT_DIST_ID>`** (`vod-dev-cdn`), Domain: `https://<CLOUDFRONT_DOMAIN>`, OAC: `<CLOUDFRONT_OAC_ID>` (`s3`, `sigv4`, `always`), `Pay-as-you-go`, `PriceClass_All`, `http2`, IPv6, WAF tắt trong `dev`, `Deployed` |
+| **Bước 2.3:** Cache Behaviors (`*.m3u8`, `*.mpd`) | ✅ Hoàn tất | `0: *.m3u8` (`Compress: true`), `1: *.mpd` (`Compress: true`), `2: Default (*)` (`Compress: false`) — đồng nhất `redirect-to-https`, `GET, HEAD, OPTIONS`, `Managed-CachingOptimized`, `vod-dev-cors-security-headers` |
+| **Bước 2.4:** Destination S3 Bucket Policy | ✅ Hoàn tất | `PolicyForCloudFrontPrivateContent` chỉ cấp `s3:GetObject` cho `cloudfront.amazonaws.com` khóa `ArnLike` `AWS:SourceArn` vào `<CLOUDFRONT_DIST_ID>` (`0` notifications trên Destination bucket; Source bucket không có Bucket Policy) |
+| **Bước 3:** MediaConvert Role & Job Templates | ✅ Hoàn tất | Role `vod-dev-mediaconvert-role` (`0` managed policies, inline `vod-dev-mediaconvert-s3-policy`, Trust + `sts:TagSession` + `SourceAccount`/`SourceArn` `queues/Default`); 3 Templates (`vod-dev-720p-hls` 4 rungs, `vod-dev-1080p-hls` 5 rungs, `vod-dev-2160p-hls` 6 rungs — tổng 15/15 rungs chuẩn `ZEROBASED`, `Acceleration: DISABLED`, HLS `6s`, `H.264 High + CABAC`, `QVBR`, `GOP = 2s`, `AAC 48kHz`) |
+| **Bước 4:** Checkpoint 1 (Test Transcode) | ✅ Hoàn tất | Job `<TEST_JOB_ID>` (`vod-dev-720p-hls`) `COMPLETE` trong `6s`; `17` objects dưới `test-01/` (`sample.m3u8` + 4 variant playlists + 12 segments `.ts`), live playback `HTTP 200 OK` tại `https://<CLOUDFRONT_DOMAIN>/test-01/sample.m3u8` |
+| **Bước 5–6 (Chặng 2):** DynamoDB, SNS Topics, SQS Queues | ✅ Hoàn tất | DynamoDB `vod-dev-jobs` (`ACTIVE`, `PAY_PER_REQUEST`, PK `guid`, AWS-owned key, PITR & DeletionProtection tắt trong `dev`, `0` GSI); 3 Standard SNS topics (`1` email `Confirmed`/topic, `SourceAccount` policy); SQS `vod-dev-output` (`20s` long polling, `SSE-SQS`, DLQ `vod-dev-output-dlq`, `maxReceiveCount: 3`) |
+| **Bước 7.1 (Chặng 2):** Build & Upload MediaInfo Layer | ✅ Hoàn tất | `vod-dev-mediainfo-layer:1` (`arn:aws:lambda:ap-southeast-1:<PROJECT_ID>:layer:vod-dev-mediainfo-layer:1`, `x86_64`, `python3.12`, `4,193,927` bytes — khớp 100% SHA-256 với `layers/mediainfo/mediainfo-layer.zip`, gắn riêng cho `vod-dev-mediainfo`) |
+| **Bước 7.2 (Chặng 2):** Lambda Functions & IAM Roles | ✅ Hoàn tất | Đủ 14/14 Lambda (`Active`, `python3.12`, `x86_64`, khớp 100% byte-for-byte với `lambdas/*/lambda_function.py`, Lambda `Timeout` < SFN `TimeoutSeconds`) + 14 IAM Roles Least-Privilege (`0` managed policies, `iam:PassRole` khóa chặt `iam:PassedToService`); Checkpoint 2 passed (`input-validate`, `mediainfo`, `profiler`) |
+| **Bước 8.1 (Chặng 3):** Tạo 3 SFN IAM Roles & ASL Definitions | ✅ Hoàn tất | 3 Roles tạo qua CLI (`vod-dev-ingest-sfn-role` → 6 Lambdas, `vod-dev-processing-sfn-role` → 4 Lambdas, `vod-dev-publishing-sfn-role` → 7 Lambdas; `0` managed policies, khóa `SourceAccount`/`SourceArn`); 3 files `.asl.json` (`JSONata`) trong `stepfunctions/` validate `OK` |
+| **Bước 8.2 (Chặng 3):** Tạo 3 Step Functions State Machines | ✅ Hoàn tất | Đã tạo đủ 3 State Machines (`vod-dev-ingest` 8 states, `vod-dev-processing` 12 states, `vod-dev-publishing` 13 states — `ACTIVE`, `STANDARD`, `JSONata`, Logging `OFF`, khớp 100% ASL JSON với `stepfunctions/*.asl.json`) |
+| **Bước 9.1 (Chặng 3):** S3 Event Notifications | ✅ Hoàn tất | Đã gắn đủ 5 rules `s3:ObjectCreated:*` trên `vod-dev-source-<PROJECT_ID>` (`vod-dev-ingest-mp4`, `vod-dev-ingest-mov`, `vod-dev-ingest-m4v`, `vod-dev-ingest-mpg`, `vod-dev-ingest-m2ts` → `vod-dev-step-functions-trigger`) + Resource-based Policy cho `s3.amazonaws.com` (`SourceAccount` + `SourceArn`) |
+| **Bước 9.2 (Chặng 3):** Amazon EventBridge Rules | ✅ Hoàn tất | Đã tạo và `ENABLED` đủ 2 rules trên `default` event bus (`vod-dev-mediaconvert-complete` → `vod-dev-publish-trigger`, `vod-dev-mediaconvert-error` → `vod-dev-error-handler`), ủy quyền qua 2 EventBridge Target IAM Execution Roles riêng biệt (`service-role/Amazon_EventBridge_Invoke_Lambda_*`, khóa `SourceAccount` + `SourceArn`) |
+| **Bước 10 (Chặng 3):** Checkpoint 3 (Test End-to-End) | ⬜ Bước tiếp theo | DynamoDB `vod-dev-jobs` (`0` items), 3 State Machines (`0` executions), SQS `vod-dev-output` (`0` messages) — toàn bộ chuỗi tự động 1 → 9.2 đã nối thông, sẵn sàng upload video test |
+| **Bước 11–12 (Chặng 4):** MediaPackage VOD & Terraform IaC | ⬜ Chưa làm | MediaPackage VOD (`0` Packaging Groups / Assets), Secrets Manager (`0` secrets), S3 Lifecycle (`0` rules), Terraform IaC (chưa có `infra/`) |
 
 ---
 
@@ -78,6 +80,8 @@ Tạo bucket thứ 2 với cấu hình tương tự:
 - **Object Lock:** `Disable`
 - **Tags:** `Project = vod-dev`, `Environment = dev`
 - Bấm **Create bucket**.
+
+> **Ghi chú Live Audit (S3 Hygiene & `prod` Hardening):** Cả 2 buckets trên AWS đã bật sẵn chặn `BlockedEncryptionTypes: ["SSE-C"]` và hiện chưa gắn Lifecycle configuration (khớp trạng thái tắt `ArchiveSource` trong `dev`). Có thể thêm một Lifecycle rule `AbortIncompleteMultipartUpload` (`7` ngày — miễn phí) trên cả 2 buckets để tự dọn các phần multipart mồ côi khi upload file lớn. Khi lên `prod`, nên bổ sung statement `Deny` yêu cầu HTTPS (`"aws:SecureTransport": "false"`), bật Versioning trên Source bucket, SSE-KMS và Server Access Logging / CloudTrail data events.
 
 ---
 
@@ -153,6 +157,8 @@ Vào Distribution **`<CLOUDFRONT_DIST_ID>`** → tab **Behaviors** → **Create 
 | `0` | `*.m3u8` | `Yes` | `GET, HEAD, OPTIONS` | `CachingOptimized` | `vod-dev-cors-security-headers` |
 | `1` | `*.mpd` | `Yes` | `GET, HEAD, OPTIONS` | `CachingOptimized` | `vod-dev-cors-security-headers` |
 | `2` | `Default (*)` | `No` | `GET, HEAD, OPTIONS` | `CachingOptimized` | `vod-dev-cors-security-headers` |
+
+> **Ghi chú nén & TLS từ Live Audit:** CloudFront tự động nén Gzip/Brotli cho playlist `application/vnd.apple.mpegurl` và `application/dash+xml` có kích thước từ `1,000 B` – `10 MB` (file master test ngắn `< 1 KB` như `sample.m3u8` nặng `700 B` sẽ trả nguyên bản, các playlist dài `>= 1 KB` tự động được nén). Ngoài ra, khi dùng domain mặc định `*.cloudfront.net` (`CloudFrontDefaultCertificate: true`), AWS khóa `MinimumProtocolVersion: TLSv1`; khi lên `prod` với Custom Domain + chứng chỉ ACM (`us-east-1`), hãy nâng lên `TLSv1.2_2021`+, thu hẹp `Access-Control-Allow-Origin` và bật AWS WAF rate-based rules.
 
 #### 2.4. Kiểm tra Bucket Policy cho Destination S3 (Hoàn tất khóa OAC) ✅
 1. Nếu bước 2.2 đã tick `Allow private S3 bucket access to CloudFront`, CloudFront đã tự tạo OAC (`<CLOUDFRONT_OAC_ID>`) và tự ghi Bucket Policy vào `vod-dev-destination-<PROJECT_ID>`.
@@ -327,7 +333,9 @@ Vào Distribution **`<CLOUDFRONT_DIST_ID>`** → tab **Behaviors** → **Create 
 3. **Input 1 → Input file URL:** `s3://vod-dev-source-<PROJECT_ID>/sample.mp4`
 4. **Apple HLS → Destination:** `s3://vod-dev-destination-<PROJECT_ID>/test-01/`
 5. **Job settings → AWS integration → IAM role:** `vod-dev-mediaconvert-role` → bấm **Create**.
-6. Đợi job chuyển **`Complete`** → vào **S3** bucket `vod-dev-destination-<PROJECT_ID>/test-01/` *(hoặc bấm link S3 ở phần **Output** trên trang Job; lưu ý tab `Output group details` trên UI MediaConvert chỉ hiện độ phân giải & thời lượng chứ không liệt kê tên file `.m3u8`)* để kiểm tra tên file master `.m3u8` chính xác (ví dụ `sample.m3u8`) → mở link `https://<CLOUDFRONT_DOMAIN>/test-01/sample.m3u8` trên trình phát HLS (Safari hoặc `hls.js` demo) để xác nhận video chạy mượt, không lỗi `403` hoặc `CORS`. *(Ghi chú: HLS `GET`/`HEAD` là Simple CORS request nên phát mượt mà không cần `OPTIONS`; nếu sau này có gửi header custom như `Authorization` kích hoạt preflight `OPTIONS`, nên gắn thêm một CloudFront Function ở `viewer-request` để trả `200`/`204` + CORS headers ngay tại Edge thay vì đẩy `OPTIONS` xuống S3 OAC.)*
+6. Đợi job chuyển **`Complete`** → vào **S3** bucket `vod-dev-destination-<PROJECT_ID>/test-01/` *(hoặc bấm link S3 ở phần **Output** trên trang Job; lưu ý tab `Output group details` trên UI MediaConvert chỉ hiện độ phân giải & thời lượng chứ không liệt kê tên file `.m3u8`)* để kiểm tra tên file master `.m3u8` chính xác (ví dụ `sample.m3u8`) → mở link `https://<CLOUDFRONT_DOMAIN>/test-01/sample.m3u8` trên trình phát HLS (Safari hoặc `hls.js` demo) để xác nhận video chạy mượt, không lỗi `403` hoặc `CORS`.
+   - **Ghi chú CORS Preflight `OPTIONS` (từ Live Audit):** HLS/DASH `GET` và `HEAD` là Simple CORS request nên trả `HTTP 200 OK` mượt mà. Lưu ý nếu gửi trực tiếp `OPTIONS` tới CloudFront hiện sẽ nhận `HTTP 403 Forbidden` từ S3 (dù CloudFront vẫn gắn đủ `Access-Control-Allow-*` nhờ `OriginOverride: true`) do Destination S3 không bật S3 CORS và `OriginRequestPolicy: None` chuyển tiếp `OPTIONS` xuống S3 OAC. Nếu sau này web player gửi custom header như `Authorization` kích hoạt XHR preflight `OPTIONS`, hãy gắn một CloudFront Function ở `viewer-request` trả `204 No Content` ngay tại Edge (hoặc bật S3 CORS + `Managed-CORS-S3Origin`).
+   - **Ghi chú Video dọc (`Portrait`):** File test `sample.mp4` (`576×1024`, `15.782s`) ở chế độ scaling mặc định của template (`DEFAULT`/`STRETCH_TO_OUTPUT`) sẽ kéo ra khung ngang `16:9` (kèm non-fatal warning `250004`); ở pipeline tự động Chặng 3, hàm `vod-dev-encode-submit` đã hỗ trợ biến môi trường `PORTRAIT_SCALING_FIT="true"` để tự động chuyển sang `FIT_NO_UPSCALE` cho video dọc.
 
 ---
 
@@ -435,7 +443,11 @@ Mỗi Lambda dùng chung hoặc tách IAM Role theo nguyên tắc chỉ cấp đ
     - Nhiệm vụ: Ghi `workflowStatus = "ERROR"` + `errorMessage` vào DynamoDB `vod-dev-jobs` và gửi thông báo tới `vod-dev-error`.
     - Quyền cần: `dynamodb:UpdateItem` trên `vod-dev-jobs`, `sns:Publish` trên `vod-dev-error`.
 
-**Checkpoint 2:** ✅ Đã kiểm thử thực tế chuỗi `vod-dev-input-validate` (310.88 ms, 93 MB) → `vod-dev-mediainfo` (1204.47 ms, 111 MB) → `vod-dev-profiler` (2.14 ms, 32 MB) với `sample.mp4` (`576×1024`, tự chọn `vod-dev-720p-hls`). *(Mã nguồn 14 hàm nằm trong thư mục `lambdas/`.)*
+**Checkpoint 2 & Kết quả Live Audit Lớp Lambda/IAM:** ✅ Đã kiểm thử thực tế chuỗi `vod-dev-input-validate` (310.88 ms, 93 MB) → `vod-dev-mediainfo` (1204.47 ms, 111 MB) → `vod-dev-profiler` (2.14 ms, 32 MB) với `sample.mp4` (`576×1024`, tự chọn `vod-dev-720p-hls`).
+- **100% Code-vs-AWS Parity:** Cả 14/14 gói `.zip` triển khai trên AWS khớp byte-for-byte với `lambdas/*/lambda_function.py`, và `vod-dev-mediainfo-layer:1` khớp 100% SHA-256 với `layers/mediainfo/mediainfo-layer.zip`.
+- **Phân tầng Timeout & Memory an toàn:** `vod-dev-mediainfo` dùng `256 MB` RAM với chuỗi timeout `subprocess 45s < Lambda 60s < Step Functions 90s`; 13 hàm còn lại dùng `128 MB` RAM với `Lambda Timeout (10s–30s) < Step Functions TimeoutSeconds (30s–45s)` để Lambda luôn chủ động trả mã lỗi trước khi State Machine cắt timeout.
+- **Chuẩn mực IAM Least-Privilege (`0` Managed Policies):** Cả 14 roles không gắn bất kỳ `*FullAccess` nào (quyền CloudWatch Logs cũng khóa đúng ARN `/aws/lambda/vod-dev-*`). Đặc biệt `vod-dev-encode-submit-role` khóa chặt `iam:PassRole` vào `vod-dev-mediaconvert-role` kèm điều kiện `iam:PassedToService = "mediaconvert.amazonaws.com"` và giới hạn template `jobTemplates/vod-dev-*` *(lưu ý: nếu dùng `jobTemplate` tùy chỉnh qua `MetadataFile` ở Bước 11, tên template vẫn phải bắt đầu bằng tiền tố `vod-dev-`)*.
+- **Biến môi trường chờ Chặng 4:** Trên `vod-dev-mediapackage-assets`, biến `MEDIAPACKAGE_SOURCE_ROLE_ARN=""` đang để chuỗi rỗng an toàn khi `ENABLE_MEDIA_PACKAGE="false"`; nhớ điền ARN của `vod-dev-mediapackage-source-role` trước khi bật `ENABLE_MEDIA_PACKAGE="true"` ở Bước 11.4.
 
 ---
 
@@ -460,9 +472,9 @@ Mục tiêu: Nối toàn bộ các bước lại thành 3 State Machines tự ch
 > - Mỗi `Task` chính đều gắn `TimeoutSeconds` (`30s`–`90s`), `Retry` tối đa 3 lần (exponential backoff + `FULL` jitter cho lỗi tạm thời của Lambda SDK) và `Catch` (`States.ALL`) thu `guid`/`Error`/`Cause` đẩy về `ErrorHandler` (`vod-dev-error-handler`) → kết thúc ở `WorkflowFailed` (`Fail`) để Execution hiển thị đúng trạng thái `Failed`. *(Lưu ý: `States.ALL` không bắt được các lỗi runtime/quota hệ thống như `States.Runtime` hay `States.DataLimitExceeded` >256 KiB.)*
 > - **Logging (Dev vs Prod):** Trong môi trường `dev`, giữ **Logging = `Off`** vì `Standard` workflow đã lưu sẵn toàn bộ lịch sử Input/Output từng step 90 ngày trên Step Functions Console (và tránh phải thêm quyền `logs:*` với `Resource: "*"`). Khi lên `prod`, bật `ERROR`/`ALL` và mã hóa Log Group bằng Customer-Managed KMS Key.
 
-#### 8.2. Tạo 3 State Machines trên AWS Step Functions Console (`ap-southeast-1`) ⬜
+#### 8.2. Tạo 3 State Machines trên AWS Step Functions Console (`ap-southeast-1`) ✅
 Vào **AWS Step Functions** (selected Region **`ap-southeast-1`**) → **State machines** → **Create state machine** → chọn **Create from blank**:
-1. Chuyển sang tab **Code**: xóa JSON mẫu, copy nội dung từ file `.asl.json` tương ứng, thay toàn bộ `<PROJECT_ID>` thành Project ID 12 chữ số của bạn rồi dán vào editor; bấm tab **Design** kiểm tra sơ đồ các nhánh không có lỗi.
+1. Chuyển sang tab **Code**: xóa JSON mẫu, copy nội dung từ file `.asl.json` tương ứng, thay toàn bộ `<PROJECT_ID>` thành Project ID 12 chữ số của bạn (hoặc copy trực tiếp từ 3 file local git-ignored `stepfunctions/*.asl.local.json` đã điền sẵn tham số) rồi dán vào editor; bấm tab **Design** kiểm tra sơ đồ các nhánh không có lỗi.
 2. Mở tab **Config**:
    - **State machine name:** nhập **chính xác** tên theo bảng dưới *(khớp 1-1 với ENV của Lambda trigger và `aws:SourceArn` trong Trust Policy)*.
    - **Type:** chọn **`Standard`** *(exactly-once, không tạo trùng job MediaConvert)*.
@@ -478,18 +490,16 @@ Vào **AWS Step Functions** (selected Region **`ap-southeast-1`**) → **State m
 
 ### Bước 9: Gắn S3 Event Notification & EventBridge Rules
 
-#### 9.1. S3 Event Notification (trên `vod-dev-source-<PROJECT_ID>`)
-Vào **S3** → `vod-dev-source-<PROJECT_ID>` → tab **Properties** → **Event notifications** → **Create event notification**:
-- **Event types:** `All object create events` (`s3:ObjectCreated:*`)
-- **Suffix filter:**
-  - Nếu dùng mode **`VideoFile`**: tạo notification cho các đuôi `.mp4`, `.mpg`, `.m4v`, `.m2ts`, `.mov` (chữ thường).
-  - Nếu dùng mode **`MetadataFile`**: chỉ tạo notification cho đuôi `.json` *(nhớ upload video xong hoàn toàn rồi mới upload `.json`)*.
-- **Destination:** Lambda function `vod-dev-step-functions-trigger`.
+#### 9.1. S3 Event Notification (trên `vod-dev-source-<PROJECT_ID>`) ✅
+- S3 Event Notification chỉ cho phép **1 `Suffix` cho mỗi rule** (không hỗ trợ dấu phẩy hay wildcard `*`, phân biệt hoa/thường), nên ở mode **`VideoFile`** cần tạo 5 notifications riêng biệt trỏ về `vod-dev-step-functions-trigger`:
+  - `vod-dev-ingest-mp4` (`.mp4`), `vod-dev-ingest-mov` (`.mov`), `vod-dev-ingest-m4v` (`.m4v`), `vod-dev-ingest-mpg` (`.mpg`), `vod-dev-ingest-m2ts` (`.m2ts`) — **Event types:** `All object create events` (`s3:ObjectCreated:*`).
+  - **Mẹo quyền Lambda:** Tạo rule đầu tiên từ **Lambda Console → `vod-dev-step-functions-trigger` → Add trigger → S3** để Lambda tự gắn Resource-based Policy (`s3.amazonaws.com` + `AWS:SourceAccount`/`AWS:SourceArn`), sau đó các suffix còn lại có thể thêm trực tiếp trên **S3 Console** (hoặc qua CLI `aws s3api put-bucket-notification-configuration` giữ nguyên các rule cũ).
+- Nếu sau này chuyển sang mode **`MetadataFile`** (Bước 11): chỉ giữ notification cho đuôi `.json` *(nhớ upload video xong hoàn toàn rồi mới upload `.json`)*.
 
-#### 9.2. Amazon EventBridge Rules (`ap-southeast-1`)
-Vào **Amazon EventBridge** → **Rules** → **Create rule** (Default event bus):
+#### 9.2. Amazon EventBridge Rules (`ap-southeast-1`) ✅
+Vào **Amazon EventBridge** (selected Region **`ap-southeast-1`**) → **Rules** → **Create rule** (`default` event bus) → chọn **`Advanced Builder`**:
 1. **Rule 1 (`vod-dev-mediaconvert-complete`):**
-   - **Event pattern:**
+   - **Creation method:** `Custom pattern (JSON editor)` → dán **Event pattern:**
      ```json
      {
        "source": ["aws.mediaconvert"],
@@ -502,14 +512,18 @@ Vào **Amazon EventBridge** → **Rules** → **Create rule** (Default event bus
        }
      }
      ```
-   - **Target:** Lambda function `vod-dev-publish-trigger`.
+   - **Target:** `AWS service` → `Lambda function` → **`vod-dev-publish-trigger`**, giữ **Configure target input = `Matched events`**.
 2. **Rule 2 (`vod-dev-mediaconvert-error`):**
    - **Event pattern:** giống trên nhưng `"status": ["ERROR"]`.
-   - **Target:** Lambda function `vod-dev-error-handler`.
+   - **Target:** `Lambda function` → **`vod-dev-error-handler`**, giữ **Configure target input = `Matched events`**.
+3. **Quyền cho Lambda target (`help_level: HIGH` & Xác thực Live AWS):** Không cần tự tạo IAM Role trước và **tuyệt đối không chọn** `vod-dev-publish-trigger-role` / `vod-dev-error-handler-role` (đó là Execution Role của bản thân Lambda, không phải của EventBridge). EventBridge Console hỗ trợ 2 cơ chế ủy quyền chuẩn:
+   - **Cách đang chạy trên Live AWS (`Target Execution Role`):** Trong `Enhanced/Advanced Builder`, chọn **`Create a new role for this specific resource`** — Console tự sinh IAM Role riêng `service-role/Amazon_EventBridge_Invoke_Lambda_*` cho từng rule với Trust Policy `events.amazonaws.com` khóa chặt cả `aws:SourceAccount = "<PROJECT_ID>"` lẫn `aws:SourceArn` của rule, và chỉ cấp `lambda:InvokeFunction` đúng vào Lambda đích. *(Lưu ý giao diện Console: khi dùng Target Execution Role thay vì Resource-based Policy trên Lambda, sơ đồ `Function overview → Triggers` bên trong Lambda Console sẽ không hiện biểu tượng EventBridge — bạn kiểm tra kết nối trực tiếp tại `EventBridge → Rules → Targets`.)*
+   - **Hoặc dùng `Lambda Resource-based Policy`** (tự gắn khi tạo trên trình tạo rule cổ điển / CLI `lambda add-permission`).
+   - *(Khuyến nghị `prod`: gắn thêm SQS `DeadLetterConfig` cho các EventBridge targets và tạo thêm 1 EventBridge rule lắng nghe `aws.states` `Step Functions Execution Status Change` ở trạng thái `FAILED`/`TIMED_OUT`/`ABORTED` để bắt cả các lỗi runtime/vượt ngưỡng payload >256 KiB nằm ngoài phạm vi `States.ALL`.)*
 
-### Bước 10 (Checkpoint 3): Test Pipeline Tự động End-to-End
+### Bước 10 (Checkpoint 3): Test Pipeline Tự động End-to-End ⬜
 
-1. Upload 1 clip `.mp4` ngắn (10–20 giây) lên `vod-dev-source-<PROJECT_ID>`.
+1. Upload 1 clip `.mp4` ngắn (10–20 giây, tên viết thường không dấu cách) lên `vod-dev-source-<PROJECT_ID>` *(lưu ý: `sample.mp4` đã upload từ Chặng 1 trước khi gắn S3 Notification sẽ không tự chạy lại — cần upload lại hoặc upload file mới)*.
 2. Quan sát lần lượt trên AWS Console:
    - **Step Functions → `vod-dev-ingest`:** chạy `Succeeded`.
    - **Step Functions → `vod-dev-processing`:** chạy `Succeeded` và tạo job trên **MediaConvert**.
@@ -537,7 +551,7 @@ Vào **Amazon EventBridge** → **Rules** → **Create rule** (Default event bus
 
 ### Bước 12: Đóng gói toàn bộ sang Terraform IaC
 Sau khi đã nắm rõ mọi luồng dữ liệu, event payload và IAM policies trên Console:
-1. Xây dựng cấu trúc Terraform modules trong `infra/` tuân thủ [terraform-style-guide](../.agents/skills/terraform-style-guide/SKILL.md) và [refactor-module](../.agents/skills/refactor-module/SKILL.md).
+1. Xây dựng cấu trúc Terraform modules trong `infra/` tuân thủ [terraform-style-guide](../.agents/skills/terraform-style-guide/SKILL.md) và [refactor-module](../.agents/skills/refactor-module/SKILL.md) *(nhớ khai báo rõ `aws_cloudwatch_log_group` với `retention_in_days = 7` hoặc `14` cho `dev` thay vì `Never expire` mặc định, bổ sung `aws:SourceAccount` cho Trust Policy của Lambda roles, và bật PITR/DeletionProtection/SSE-KMS cho biến môi trường `prod`)*.
 2. Viết unit tests `.tftest.hcl` với `mock_provider` theo [terraform-test](../.agents/skills/terraform-test/SKILL.md) để kiểm tra logic mà không tốn chi phí AWS.
 3. Chọn 1 trong 2 cách chuyển giao:
    - **Cách sạch nhất (khuyên dùng):** `terraform apply` bộ hạ tầng Terraform mới (với prefix riêng như `vod-iac-dev` hoặc xóa bản Console trước khi tạo lại), sau đó dọn toàn bộ tài nguyên bấm tay trên Console.
@@ -559,3 +573,5 @@ Sau khi đã nắm rõ mọi luồng dữ liệu, event payload và IAM policies
 | MediaConvert báo lỗi với rung `2160p` H.265 | `Apple HLS` mặc định dùng MPEG-TS (`.ts`), không hỗ trợ H.265/HEVC | Đổi rung `2160p` sang **`H.264`**, hoặc dùng container **fMP4 / CMAF** nếu cần H.265 |
 | MediaConvert báo lỗi validation khi đặt QVBR | Nhập nhầm trường `Bitrate` cố định thay vì `Max bitrate` | Xóa `Bitrate`, chỉ điền `Max bitrate` + `QVBR quality level` |
 | Step Functions báo `AccessDeniedException` / không assume được Role | Tên State Machine tạo sai so với `aws:SourceArn` hoặc bật Logging `ALL`/`ERROR` khi Role chưa có quyền `logs:*` | Kiểm tra tên State Machine khớp chính xác `vod-dev-ingest` / `processing` / `publishing` và giữ **Logging = `Off`** trong dev |
+| Không thấy biểu tượng EventBridge ở `Function overview → Triggers` của `vod-dev-publish-trigger` / `vod-dev-error-handler` | EventBridge Rule đang gọi Lambda qua **Target IAM Execution Role** (`service-role/Amazon_EventBridge_Invoke_Lambda_*`) thay vì Lambda Resource-based Policy | Hành vi hiển thị bình thường của AWS Console — kiểm tra trạng thái `ENABLED` và target tại **EventBridge → Rules → Targets** |
+| Dùng `jobTemplate` tùy chỉnh trong `MetadataFile` nhưng `EncodeJobSubmit` báo `AccessDeniedException` | Inline policy của `vod-dev-encode-submit-role` giới hạn ARN `jobTemplates/vod-dev-*` | Đặt tên MediaConvert Job Template tùy chỉnh bắt đầu bằng tiền tố **`vod-dev-`** |

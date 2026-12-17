@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VOD on AWS — Step Functions Workflow Simulator</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #0f172a;
+      --card: #1e293b;
+      --card-border: #334155;
+      --border: #334155;
+      --foreground: #f8fafc;
+      --muted-foreground: #94a3b8;
+      --code-foreground: #e2e8f0;
+      --primary: #38bdf8;
+      --primary-foreground: #082f49;
+      --secondary: #1e293b;
+      --secondary-foreground: #e2e8f0;
+      --accent: #38bdf8;
+      --link: #38bdf8;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --chart-1: #38bdf8;
+      --chart-2: #a855f7;
+      --chart-3: #f59e0b;
+      --chart-4: #22c55e;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --background: #f8fafc;
+        --card: #ffffff;
+        --card-border: #e2e8f0;
+        --border: #cbd5e1;
+        --foreground: #0f172a;
+        --muted-foreground: #475569;
+        --code-foreground: #1e293b;
+        --primary: #0284c7;
+        --primary-foreground: #ffffff;
+        --secondary: #f1f5f9;
+        --secondary-foreground: #0f172a;
+        --accent: #0284c7;
+        --link: #0284c7;
+        --success: #16a34a;
+        --warning: #d97706;
+        --error: #dc2626;
+      }
+    }
+    .sf-node {
+      transition: transform 140ms ease, border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease, opacity 180ms ease;
+    }
+    .sf-node:hover {
+      transform: translateY(-1px);
+    }
+    .tint-success { background-color: color-mix(in srgb, var(--success) 13%, var(--card)); border-color: color-mix(in srgb, var(--success) 65%, var(--border)); }
+    .tint-warning { background-color: color-mix(in srgb, var(--warning) 14%, var(--card)); border-color: color-mix(in srgb, var(--warning) 65%, var(--border)); }
+    .tint-error   { background-color: color-mix(in srgb, var(--error) 14%, var(--card)); border-color: color-mix(in srgb, var(--error) 65%, var(--border)); }
+    .tint-selected { box-shadow: 0 0 0 2.5px var(--accent); }
+    .badge-success { background-color: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); border: 1px solid color-mix(in srgb, var(--success) 35%, transparent); }
+    .badge-warning { background-color: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); }
+    .badge-error   { background-color: color-mix(in srgb, var(--error) 16%, transparent); color: var(--error); border: 1px solid color-mix(in srgb, var(--error) 35%, transparent); }
+    .badge-muted   { background-color: color-mix(in srgb, var(--muted-foreground) 12%, transparent); color: var(--muted-foreground); border: 1px solid color-mix(in srgb, var(--muted-foreground) 25%, transparent); }
+    .badge-primary { background-color: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary); border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent); }
+    @keyframes pulseRing {
+      0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 45%, transparent); }
+      50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 14%, transparent); }
+    }
+    .node-running {
+      animation: pulseRing 1s infinite ease-in-out;
+      border-color: var(--primary) !important;
+      background-color: color-mix(in srgb, var(--primary) 16%, var(--card)) !important;
+    }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -22; }
+    }
+    .edge-active {
+      stroke-dasharray: 7 4;
+      animation: dashFlow 0.7s linear infinite;
+    }
+    .studio-grid {
+      background-image: radial-gradient(color-mix(in srgb, var(--muted-foreground) 22%, transparent) 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 sm:p-5">
+  <div class="max-w-[1460px] mx-auto space-y-3.5 min-w-0">
+
+    <!-- Header + Controls -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1 min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base sm:text-lg font-semibold tracking-tight">VOD on AWS — Workflow Studio Simulator</h1>
+            <span class="text-xs px-2 py-0.5 rounded-full badge-primary font-mono">ap-southeast-1 · vod-dev</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            Sơ đồ Step Functions kèm logo từng dịch vụ AWS. Bấm vào từng khối để xem Input/Output JSON, bản ghi DynamoDB và luồng thực thi.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="px-2.5 py-1 rounded-full badge-success">✅ AWS Live: 1–9.2</span>
+          <span class="px-2.5 py-1 rounded-full badge-warning">⬜ Chờ làm: Bước 10 Test E2E</span>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-[var(--card-border)]">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-run" class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">▶ Chạy mô phỏng</button>
+          <button id="btn-step" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">⏭ Từng bước</button>
+          <button id="btn-reset" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--secondary)] cursor-pointer">↺ Reset</button>
+          <select id="sel-speed" class="bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1.5 text-xs text-[var(--foreground)]">
+            <option value="850">Chậm (850ms)</option>
+            <option value="450" selected>Vừa (450ms)</option>
+            <option value="180">Nhanh (180ms)</option>
+          </select>
+          <label class="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] cursor-pointer ml-1">
+            <input id="cfg-autofollow" type="checkbox" checked class="accent-[var(--primary)]" />
+            <span>Tự chuyển tab theo bước chạy</span>
+          </label>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span id="sim-status-pill" class="px-2.5 py-1 rounded-full badge-muted font-mono">IDLE · Sẵn sàng</span>
+          <span id="sim-guid-pill" class="px-2.5 py-1 rounded-full border border-[var(--border)] font-mono text-[var(--muted-foreground)] hidden"></span>
+        </div>
+      </div>
+
+      <!-- Scenario Config Row -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2.5 border-t border-[var(--card-border)] text-xs">
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)] block">Video upload lên S3 Source</span>
+          <select id="cfg-file" class="w-full bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--foreground)]">
+            <option value="portrait">sample.mp4 (576×1024 Portrait · 720p)</option>
+            <option value="hd1080">trailer-1080p.mp4 (1920×1080 · 1080p)</option>
+            <option value="uhd4k">master-4k.mov (3840×2160 · 2160p)</option>
+            <option value="corrupt">corrupt-audio.mp4 (Lỗi không có Video track)</option>
+          </select>
+        </label>
+
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)] block">Kịch bản Bước 9.2 (EventBridge)</span>
+          <select id="cfg-eb" class="w-full bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--foreground)]">
+            <option value="complete" selected>Hiện tại trên AWS (9.2 ✅ · COMPLETE)</option>
+            <option value="mc_error">Hiện tại trên AWS (9.2 ✅ · MediaConvert ERROR)</option>
+            <option value="current">Giả lập khi thiếu 9.2 (Dừng trước Publishing)</option>
+          </select>
+        </label>
+
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)] block">Trigger Mode &amp; Archive Tag</span>
+          <div class="grid grid-cols-2 gap-1.5">
+            <select id="cfg-trigger" class="bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1.5 text-xs text-[var(--foreground)]">
+              <option value="VideoFile" selected>VideoFile</option>
+              <option value="MetadataFile">MetadataFile (.json)</option>
+            </select>
+            <select id="cfg-archive" class="bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1.5 text-xs text-[var(--foreground)]">
+              <option value="DISABLED" selected>Archive: OFF</option>
+              <option value="GLACIER">GLACIER</option>
+              <option value="DEEP_ARCHIVE">DEEP_ARCHIVE</option>
+            </select>
+          </div>
+        </label>
+
+        <div class="space-y-1">
+          <span class="text-[var(--muted-foreground)] block">Nhánh Choice tùy chọn</span>
+          <div class="flex flex-wrap gap-x-3 gap-y-1 pt-1">
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="cfg-sns" type="checkbox" checked class="accent-[var(--primary)]" /><span>enableSns</span></label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="cfg-sqs" type="checkbox" checked class="accent-[var(--primary)]" /><span>enableSqs</span></label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="cfg-frame" type="checkbox" class="accent-[var(--primary)]" /><span>frameCapture</span></label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="cfg-mp" type="checkbox" class="accent-[var(--primary)]" /><span>MediaPackage</span></label>
+          </div>
+        </div>
+      </div>
+
+      <!-- AWS Service Logo Legend -->
+      <div id="service-legend" class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 pt-2.5 border-t border-[var(--card-border)] text-xs text-[var(--muted-foreground)]"></div>
+    </header>
+
+    <!-- Main Split: Workflow Studio Canvas + Inspector -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+
+      <!-- Left: Studio Canvas -->
+      <section class="lg:col-span-7 xl:col-span-8 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden min-w-0">
+        <!-- Diagram Tabs -->
+        <div class="flex items-center justify-between gap-2 px-3 pt-2.5 border-b border-[var(--card-border)] overflow-x-auto whitespace-nowrap">
+          <div class="flex items-center gap-1 text-xs">
+            <button data-graph="overview" class="graph-tab px-3 py-2 border-b-2 border-[var(--primary)] font-semibold text-[var(--foreground)] cursor-pointer">Toàn bộ Pipeline</button>
+            <button data-graph="ingest" class="graph-tab px-3 py-2 border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">1. vod-dev-ingest</button>
+            <button data-graph="processing" class="graph-tab px-3 py-2 border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">2. vod-dev-processing</button>
+            <button data-graph="publishing" class="graph-tab px-3 py-2 border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">3. vod-dev-publishing</button>
+          </div>
+          <div class="hidden sm:flex items-center gap-3 text-xs text-[var(--muted-foreground)] pb-2 pr-1">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--success);"></span>Done</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--primary);"></span>Active</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--warning);"></span>Blocked</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--error);"></span>Error</span>
+          </div>
+        </div>
+
+        <!-- Scrollable Workflow Studio Graph -->
+        <div class="studio-grid p-3 sm:p-4 overflow-x-auto">
+          <div id="graph-stage" class="relative mx-auto"></div>
+        </div>
+      </section>
+
+      <!-- Right: Node Inspector -->
+      <aside class="lg:col-span-5 xl:col-span-4 space-y-3.5 min-w-0">
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-start justify-between gap-2.5 pb-2.5 border-b border-[var(--card-border)]">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <div id="insp-icon" class="shrink-0 mt-0.5"></div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span id="insp-kind-badge" class="text-xs px-2 py-0.5 rounded badge-primary font-mono">Task</span>
+                  <span id="insp-aws-badge" class="text-xs px-2 py-0.5 rounded badge-success">AWS ✅</span>
+                </div>
+                <h3 id="insp-title" class="text-sm font-semibold mt-1 break-words">—</h3>
+                <p id="insp-subtitle" class="text-xs text-[var(--muted-foreground)] font-mono mt-0.5 break-all"></p>
+              </div>
+            </div>
+            <span id="insp-run-badge" class="text-xs px-2 py-0.5 rounded-full badge-muted shrink-0">Chưa chạy</span>
+          </div>
+
+          <p id="insp-desc" class="text-xs text-[var(--foreground)] leading-relaxed"></p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div class="bg-[var(--background)] border border-[var(--card-border)] rounded-lg p-2.5">
+              <div class="text-[var(--muted-foreground)]">Nguồn / File</div>
+              <div id="insp-source" class="font-mono mt-0.5 break-all text-[var(--code-foreground)]">—</div>
+            </div>
+            <div class="bg-[var(--background)] border border-[var(--card-border)] rounded-lg p-2.5">
+              <div class="text-[var(--muted-foreground)]">IAM / Quyền</div>
+              <div id="insp-iam" class="font-mono mt-0.5 break-all text-[var(--code-foreground)]">—</div>
+            </div>
+          </div>
+
+          <div id="insp-jump-wrap" class="hidden">
+            <button id="insp-jump-btn" class="w-full py-1.5 px-3 rounded-lg text-xs font-medium border border-[var(--primary)] text-[var(--primary)] hover:opacity-90 cursor-pointer"></button>
+          </div>
+
+          <!-- Inspector Sub-tabs -->
+          <div class="space-y-2">
+            <div class="flex items-center gap-1 border-b border-[var(--card-border)] text-xs overflow-x-auto whitespace-nowrap">
+              <button data-tab="io" class="insp-tab px-2.5 py-1.5 border-b-2 border-[var(--primary)] font-medium text-[var(--foreground)] cursor-pointer">Input / Output JSON</button>
+              <button data-tab="ddb" class="insp-tab px-2.5 py-1.5 border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">DynamoDB</button>
+              <button data-tab="log" class="insp-tab px-2.5 py-1.5 border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">Timeline</button>
+            </div>
+
+            <div id="tab-io" class="space-y-2">
+              <div>
+                <div class="text-xs text-[var(--muted-foreground)] mb-1">Payload vào (Input)</div>
+                <pre id="insp-input" class="bg-[var(--background)] border border-[var(--card-border)] rounded-lg p-2.5 text-xs font-mono text-[var(--code-foreground)] overflow-x-auto whitespace-pre-wrap break-words"></pre>
+              </div>
+              <div>
+                <div class="text-xs text-[var(--muted-foreground)] mb-1">Payload ra (Output)</div>
+                <pre id="insp-output" class="bg-[var(--background)] border border-[var(--card-border)] rounded-lg p-2.5 text-xs font-mono text-[var(--code-foreground)] overflow-x-auto whitespace-pre-wrap break-words"></pre>
+              </div>
+            </div>
+
+            <div id="tab-ddb" class="hidden space-y-2">
+              <div class="text-xs text-[var(--muted-foreground)]">Bản ghi hiện tại trong <code class="font-mono">vod-dev-jobs</code> (Key: <code class="font-mono">guid</code>):</div>
+              <pre id="ddb-preview" class="bg-[var(--background)] border border-[var(--card-border)] rounded-lg p-2.5 text-xs font-mono text-[var(--code-foreground)] overflow-x-auto whitespace-pre-wrap break-words">{}</pre>
+            </div>
+
+            <div id="tab-log" class="hidden space-y-1.5">
+              <div id="timeline-list" class="space-y-1.5 text-xs"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Final Summary Card -->
+        <section id="playback-box" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2 hidden">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold">Kết quả cuối cùng</h3>
+            <span id="playback-badge" class="text-xs px-2 py-0.5 rounded-full badge-success">COMPLETE</span>
+          </div>
+          <div id="playback-details" class="text-xs space-y-1 font-mono break-all"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // Inline AWS-style Service Icons (100% CSP-safe, zero external image requests)
+    const SERVICE_ICONS = {
+      s3: {
+        bg: "#3F8624", label: "Amazon S3",
+        svg: `<path d="M9 10.5C9 8.8 12.1 7.5 16 7.5s7 1.3 7 3v1.2c0 1.7-3.1 3-7 3s-7-1.3-7-3V10.5z" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M9.7 13.3l1.6 10.1c.2 1.2 2.2 2.1 4.7 2.1s4.5-.9 4.7-2.1l1.6-10.1" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M12.5 9.8c0-1.6 1.6-2.8 3.5-2.8s3.5 1.2 3.5 2.8" fill="none" stroke="#fff" stroke-width="1.6"/>`
+      },
+      lambda: {
+        bg: "#ED7100", label: "AWS Lambda",
+        svg: `<path d="M11 8.5h4.2l5.8 15h-3.1l-2.3-6.2-3.4 6.2H9l4.9-9-1.6-3.7H11V8.5z" fill="#fff"/>`
+      },
+      sfn: {
+        bg: "#E7157B", label: "Step Functions",
+        svg: `<rect x="12.5" y="6.5" width="7" height="4.5" rx="1.2" fill="none" stroke="#fff" stroke-width="1.7"/><rect x="6.5" y="21" width="7" height="4.5" rx="1.2" fill="none" stroke="#fff" stroke-width="1.7"/><rect x="18.5" y="21" width="7" height="4.5" rx="1.2" fill="none" stroke="#fff" stroke-width="1.7"/><path d="M16 11v4.5M10 15.5h12M10 15.5V21M22 15.5V21" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>`
+      },
+      mediaconvert: {
+        bg: "#D86613", label: "MediaConvert",
+        svg: `<rect x="7" y="8" width="18" height="16" rx="2.5" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M7 12h18M7 20h18M11.5 8v4M20.5 8v4M11.5 20v4M20.5 20v4" stroke="#fff" stroke-width="1.5"/><path d="M14.2 13.7l5 2.3-5 2.3v-4.6z" fill="#fff"/>`
+      },
+      eventbridge: {
+        bg: "#D6247C", label: "EventBridge",
+        svg: `<circle cx="9.5" cy="16" r="2.3" fill="#fff"/><circle cx="22.5" cy="9.5" r="2.3" fill="#fff"/><circle cx="22.5" cy="16" r="2.3" fill="#fff"/><circle cx="22.5" cy="22.5" r="2.3" fill="#fff"/><path d="M11.8 15l8.4-4.5M11.8 16h8.4M11.8 17l8.4 4.5" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>`
+      },
+      dynamodb: {
+        bg: "#3B48CC", label: "DynamoDB",
+        svg: `<ellipse cx="16" cy="9.5" rx="7" ry="2.5" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M9 9.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M9 14c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5M9 18.5c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M17.5 11.5l-3.2 4.5h2.4l-1.2 4 3.4-4.8h-2.5l1.1-3.7z" fill="#fff"/>`
+      },
+      cloudfront: {
+        bg: "#8C4FFF", label: "CloudFront",
+        svg: `<circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="4" ry="8.5" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M7.8 13.5h16.4M7.8 18.5h16.4" stroke="#fff" stroke-width="1.5"/>`
+      },
+      sns: {
+        bg: "#CC2264", label: "Amazon SNS",
+        svg: `<path d="M8 14v4h3.5l5.5 4.2V9.8L11.5 14H8z" fill="#fff"/><path d="M19.8 12.2a5.2 5.2 0 010 7.6M22.5 9.8a8.5 8.5 0 010 12.4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>`
+      },
+      sqs: {
+        bg: "#B5206A", label: "Amazon SQS",
+        svg: `<rect x="7" y="10" width="5.5" height="12" rx="1.2" fill="none" stroke="#fff" stroke-width="1.7"/><rect x="13.5" y="10" width="5.5" height="12" rx="1.2" fill="none" stroke="#fff" stroke-width="1.7"/><rect x="20" y="10" width="5.5" height="12" rx="1.2" fill="#fff" opacity="0.9"/>`
+      },
+      sns_sqs: {
+        bg: "#CC2264", label: "SNS & SQS",
+        svg: `<rect x="7" y="9" width="8" height="6" rx="1.2" fill="none" stroke="#fff" stroke-width="1.7"/><rect x="7" y="17" width="8" height="6" rx="1.2" fill="none" stroke="#fff" stroke-width="1.7"/><path d="M17.5 12h6.5m-2.5-2.5L24 12l-2.5 2.5M17.5 20h6.5m-2.5-2.5L24 20l-2.5 2.5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`
+      },
+      mediapackage: {
+        bg: "#7A47D7", label: "MediaPackage",
+        svg: `<path d="M16 7l8 4.2v9.6L16 25l-8-4.2v-9.6L16 7z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 11.2L16 15.5l8-4.3M16 15.5V25" fill="none" stroke="#fff" stroke-width="1.6"/>`
+      },
+      choice: {
+        bg: "#D97706", label: "Choice",
+        svg: `<polygon points="16,6.5 25.5,16 16,25.5 6.5,16" fill="none" stroke="#fff" stroke-width="1.9"/><path d="M13 16h6M16 13v6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>`
+      },
+      pass: {
+        bg: "#64748B", label: "Pass State",
+        svg: `<path d="M8 16h14M17 11l5 5-5 5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
+      },
+      start: {
+        bg: "#0284C7", label: "Start",
+        svg: `<path d="M12.5 10l9 6-9 6V10z" fill="#fff"/>`
+      },
+      end: {
+        bg: "#16A34A", label: "Succeed / End",
+        svg: `<path d="M10 16.5l4.2 4.2L22.5 12" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`
+      },
+      fail: {
+        bg: "#DC2626", label: "Fail",
+        svg: `<path d="M11 11l10 10M21 11L11 21" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`
+      },
+      error: {
+        bg: "#DC2626", label: "Error Handler",
+        svg: `<path d="M16 7.5l9 16H7l9-16z" fill="none" stroke="#fff" stroke-width="1.9" stroke-linejoin="round"/><path d="M16 13.5v4.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="20.7" r="1.1" fill="#fff"/>`
+      }
+    };
+
+    function renderIcon(key, size = 28) {
+      const ico = SERVICE_ICONS[key] || SERVICE_ICONS.lambda;
+      return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" class="shrink-0 rounded-md shadow-sm" aria-label="${ico.label}">
+        <rect x="0" y="0" width="32" height="32" rx="7" fill="${ico.bg}" />
+        ${ico.svg}
+      </svg>`;
+    }
+
+    const META = {
+      s3_source:     { icon: "s3", kind: "Amazon S3", aws: "done", awsTxt: "Bước 1 & 9.1 ✅", title: "S3 Source Bucket", sub: "vod-dev-source-<PROJECT_ID>", src: "5 suffix triggers (.mp4/.mov/...)", iam: "SSE-S3 · BlockPublicAccess", desc: "Nhận video upload (VideoFile) hoặc file .json (MetadataFile) và bắn sự kiện s3:ObjectCreated:*." },
+      l_sfn_trig:    { icon: "lambda", kind: "AWS Lambda", aws: "done", awsTxt: "Bước 7.2 ✅", title: "SfnTrigger", sub: "vod-dev-step-functions-trigger", src: "lambdas/vod-dev-step-functions-trigger", iam: "states:StartExecution -> vod-dev-ingest", desc: "Sinh guid (UUID v4), gắn startTime và gọi StartExecution cho SFN vod-dev-ingest." },
+      sfn_ingest:    { icon: "sfn", kind: "Step Functions", aws: "done", awsTxt: "Bước 8.2 ✅", title: "SFN 1: vod-dev-ingest", sub: "Standard · JSONata · Logging OFF", src: "stepfunctions/vod-dev-ingest.asl.json", iam: "vod-dev-ingest-sfn-role", desc: "Workflow Ingest: InputValidate -> MediaInfo -> DynamoUpdate -> SnsChoice -> ProcessExecute.", jump: "ingest" },
+      sfn_process:   { icon: "sfn", kind: "Step Functions", aws: "done", awsTxt: "Bước 8.2 ✅", title: "SFN 2: vod-dev-processing", sub: "Standard · JSONata · Logging OFF", src: "stepfunctions/vod-dev-processing.asl.json", iam: "vod-dev-processing-sfn-role", desc: "Workflow Processing: Profiler -> 3 Choice Guards -> EncodeJobSubmit -> DynamoUpdate.", jump: "processing" },
+      mediaconvert:  { icon: "mediaconvert", kind: "MediaConvert", aws: "done", awsTxt: "Bước 3 & 4 ✅", title: "Elemental MediaConvert", sub: "vod-dev-{720p,1080p,2160p}-hls", src: "mediaconvert.ap-southeast-1", iam: "vod-dev-mediaconvert-role", desc: "Transcode ABR HLS (GOP=2s, segment=6s, High+CABAC) ghi ra Destination S3/<guid>/hls/." },
+      eventbridge:   { icon: "eventbridge", kind: "EventBridge", aws: "done", awsTxt: "Bước 9.2 ✅", title: "EventBridge Rules", sub: "mediaconvert-{complete|error}", src: "default event bus (ap-southeast-1)", iam: "EventBridge Target Execution Role", desc: "Lắng nghe MediaConvert Job State Change có userMetadata.workflow='vod-dev' để rẽ nhánh COMPLETE hoặc ERROR." },
+      l_pub_trig:    { icon: "lambda", kind: "AWS Lambda", aws: "done", awsTxt: "Bước 7.2 ✅", title: "PublishTrigger", sub: "vod-dev-publish-trigger", src: "lambdas/vod-dev-publish-trigger", iam: "states:StartExecution -> vod-dev-publishing", desc: "Đọc guid, jobId, outputGroupDetails từ EventBridge event và kích hoạt SFN vod-dev-publishing." },
+      sfn_publish:   { icon: "sfn", kind: "Step Functions", aws: "done", awsTxt: "Bước 8.2 ✅", title: "SFN 3: vod-dev-publishing", sub: "Standard · JSONata · Logging OFF", src: "stepfunctions/vod-dev-publishing.asl.json", iam: "vod-dev-publishing-sfn-role", desc: "Workflow Publishing: OutputValidate -> Archive/MediaPackage -> DynamoUpdate -> SQS/SNS.", jump: "publishing" },
+      out_cdn:       { icon: "cloudfront", kind: "CloudFront OAC", aws: "done", awsTxt: "Bước 1 & 2 ✅", title: "CloudFront + S3 Dest", sub: "<CLOUDFRONT_DOMAIN>", src: "OAC + vod-dev-cors-security-headers", iam: "Bucket Policy AWS:SourceArn", desc: "Phân phối playlist .m3u8 (nén) và segments .ts qua HTTPS kèm CORS headers." },
+      out_ddb:       { icon: "dynamodb", kind: "DynamoDB", aws: "done", awsTxt: "Bước 5 ✅", title: "vod-dev-jobs", sub: "PK: guid · PAY_PER_REQUEST", src: "DynamoDB ap-southeast-1", iam: "dynamodb:{Get,Put,Update}Item", desc: "Theo dõi toàn bộ trạng thái job từ Ingest -> Processing -> Complete (hoặc ERROR)." },
+      out_notify:    { icon: "sns_sqs", kind: "SNS + SQS", aws: "done", awsTxt: "Bước 6 ✅", title: "SQS Output & 3 SNS", sub: "vod-dev-output (+DLQ) · Email", src: "SQS 20s polling + 3 SNS Confirmed", iam: "sqs:SendMessage · sns:Publish", desc: "Đẩy JSON output vào SQS vod-dev-output và gửi email thông báo qua SNS." },
+      err_handler:   { icon: "error", kind: "Error Handler", aws: "done", awsTxt: "Catch / 9.2 ✅", title: "ErrorHandler", sub: "vod-dev-error-handler", src: "lambdas/vod-dev-error-handler", iam: "dynamodb:UpdateItem · sns:Publish", desc: "Ghi workflowStatus='ERROR' + errorMessage vào DynamoDB và gửi email cảnh báo tới SNS vod-dev-error." },
+
+      in_start:   { icon: "start", kind: "Start", aws: "done", awsTxt: "SFN Entry ✅", title: "Start", sub: "<guid>-ingest", src: "vod-dev-step-functions-trigger", iam: "Standard Workflow", desc: "Điểm bắt đầu của State Machine vod-dev-ingest." },
+      in_val:     { icon: "lambda", kind: "Task · Lambda", aws: "done", awsTxt: "Ingest #1 ✅", title: "InputValidate", sub: "vod-dev-input-validate", src: "lambdas/vod-dev-input-validate", iam: "s3:GetObject, HeadObject", desc: "Đọc env vars mặc định, nạp file metadata .json nếu cần và kiểm tra file nguồn tồn tại." },
+      in_mi:      { icon: "lambda", kind: "Task · Lambda", aws: "done", awsTxt: "Ingest #2 ✅", title: "MediaInfo", sub: "vod-dev-mediainfo (+Layer)", src: "lambdas/vod-dev-mediainfo", iam: "s3:GetObject (Presigned URL)", desc: "Chạy MediaInfo CLI 26.10 qua S3 Presigned URL để trích thông số video/audio." },
+      in_ddb:     { icon: "dynamodb", kind: "Task · Lambda", aws: "done", awsTxt: "Ingest #3 ✅", title: "DynamoUpdate", sub: "vod-dev-dynamo-update", src: "lambdas/vod-dev-dynamo-update", iam: "dynamodb:UpdateItem", desc: "Upsert thông tin job và srcMediainfo vào bảng vod-dev-jobs." },
+      in_choice:  { icon: "choice", kind: "Choice", aws: "done", awsTxt: "JSONata ✅", title: "SnsChoice", sub: "enableSns == true ?", src: "vod-dev-ingest.asl.json", iam: "Condition evaluation", desc: "Kiểm tra cờ enableSns để quyết định gửi thông báo SNS hay đi thẳng tới ProcessExecute." },
+      in_sns:     { icon: "sns", kind: "Task · Lambda", aws: "done", awsTxt: "Ingest Opt ✅", title: "SnsPublish", sub: "vod-dev-sns-publish", src: "lambdas/vod-dev-sns-publish", iam: "sns:Publish (vod-dev-ingest)", desc: "Gửi email tóm tắt lúc bắt đầu Ingest." },
+      in_exec:    { icon: "sfn", kind: "Task · Lambda", aws: "done", awsTxt: "Ingest #4 ✅", title: "ProcessExecute", sub: "vod-dev-process-execute", src: "lambdas/vod-dev-process-execute", iam: "states:StartExecution", desc: "Khởi chạy State Machine thứ 2 (vod-dev-processing)." },
+      in_end:     { icon: "end", kind: "End", aws: "done", awsTxt: "SFN End ✅", title: "End", sub: "Handed off", src: "vod-dev-ingest.asl.json", iam: "—", desc: "Kết thúc vod-dev-ingest thành công." },
+      in_err:     { icon: "error", kind: "Task · Catch", aws: "done", awsTxt: "States.ALL ✅", title: "ErrorHandler", sub: "vod-dev-error-handler", src: "lambdas/vod-dev-error-handler", iam: "dynamodb:UpdateItem · sns:Publish", desc: "Catch mọi lỗi States.ALL trong Ingest, cập nhật DynamoDB và báo SNS." },
+      in_fail:    { icon: "fail", kind: "Fail", aws: "done", awsTxt: "SFN Fail ✅", title: "WorkflowFailed", sub: "IngestWorkflowError", src: "vod-dev-ingest.asl.json", iam: "—", desc: "Đánh dấu execution của Ingest là Failed." },
+
+      pr_start:   { icon: "start", kind: "Start", aws: "done", awsTxt: "SFN Entry ✅", title: "Start", sub: "<guid>-processing", src: "vod-dev-process-execute", iam: "Standard Workflow", desc: "Điểm bắt đầu của State Machine vod-dev-processing." },
+      pr_prof:    { icon: "lambda", kind: "Task · Lambda", aws: "done", awsTxt: "Process #1 ✅", title: "Profiler", sub: "vod-dev-profiler", src: "lambdas/vod-dev-profiler", iam: "Logic thuần Python", desc: "Chọn Job Template (720p/1080p/2160p) theo độ phân giải nguồn và xác định isPortrait." },
+      pr_c_prof:  { icon: "choice", kind: "Choice", aws: "done", awsTxt: "JSONata ✅", title: "EncodingProfileCheck", sub: "720p / 1080p / 2160p / Custom?", src: "vod-dev-processing.asl.json", iam: "Choice state", desc: "Xác thực jobTemplate thuộc bộ chuẩn, custom override, hay rỗng (MissingJobTemplate)." },
+      pr_custom:  { icon: "pass", kind: "Pass", aws: "done", awsTxt: "Override ✅", title: "CustomJobTemplate", sub: "Pass custom template", src: "vod-dev-processing.asl.json", iam: "Pass state", desc: "Cho phép đi tiếp với tên MediaConvert template tùy chỉnh từ metadata JSON." },
+      pr_missing: { icon: "error", kind: "Pass · Error", aws: "done", awsTxt: "Guard ✅", title: "MissingJobTemplate", sub: "Raise MissingJobTemplate", src: "vod-dev-processing.asl.json", iam: "Pass state", desc: "Tạo payload lỗi khi không xác định được template và chuyển sang ErrorHandler." },
+      pr_c_acc:   { icon: "choice", kind: "Choice", aws: "done", awsTxt: "JSONata ✅", title: "AcceleratedTranscodingCheck", sub: "ENABLED / PREFERRED ?", src: "vod-dev-processing.asl.json", iam: "Choice state", desc: "Kiểm tra bật tăng tốc transcode hay giữ chế độ chuẩn tiết kiệm chi phí." },
+      pr_std:     { icon: "pass", kind: "Pass", aws: "done", awsTxt: "Dev Safe ✅", title: "StandardTranscoding", sub: "accelerated = 'DISABLED'", src: "vod-dev-processing.asl.json", iam: "Pass state", desc: "Ép giá trị acceleratedTranscoding='DISABLED' để tránh phí gấp 2–4x ở dev." },
+      pr_c_fc:    { icon: "choice", kind: "Choice", aws: "done", awsTxt: "JSONata ✅", title: "FrameCaptureCheck", sub: "frameCapture == true ?", src: "vod-dev-processing.asl.json", iam: "Choice state", desc: "Kiểm tra xem có tạo thêm Output Group chụp ảnh thumbnail JPG hay không." },
+      pr_skipfc:  { icon: "pass", kind: "Pass", aws: "done", awsTxt: "Default ✅", title: "SkipFrameCapture", sub: "frameCapture = false", src: "vod-dev-processing.asl.json", iam: "Pass state", desc: "Chuẩn hóa frameCapture=false trước khi nộp job." },
+      pr_enc:     { icon: "mediaconvert", kind: "Task · Lambda", aws: "done", awsTxt: "Process #2 ✅", title: "EncodeJobSubmit", sub: "vod-dev-encode-submit", src: "lambdas/vod-dev-encode-submit", iam: "mediaconvert:CreateJob + PassRole", desc: "Nộp job tới MediaConvert endpoint khu vực kèm UserMetadata {guid, workflow:'vod-dev'}." },
+      pr_ddb:     { icon: "dynamodb", kind: "Task · Lambda", aws: "done", awsTxt: "Process #3 ✅", title: "DynamoUpdate", sub: "vod-dev-dynamo-update", src: "lambdas/vod-dev-dynamo-update", iam: "dynamodb:UpdateItem", desc: "Ghi encodeJobId vào DynamoDB vod-dev-jobs." },
+      pr_end:     { icon: "end", kind: "End", aws: "done", awsTxt: "SFN End ✅", title: "End", sub: "Waiting MediaConvert", src: "vod-dev-processing.asl.json", iam: "—", desc: "Processing hoàn tất việc nộp job; MediaConvert chạy độc lập và báo về qua EventBridge." },
+      pr_err:     { icon: "error", kind: "Task · Catch", aws: "done", awsTxt: "States.ALL ✅", title: "ErrorHandler", sub: "vod-dev-error-handler", src: "lambdas/vod-dev-error-handler", iam: "dynamodb:UpdateItem · sns:Publish", desc: "Xử lý lỗi của SFN Processing." },
+      pr_fail:    { icon: "fail", kind: "Fail", aws: "done", awsTxt: "SFN Fail ✅", title: "WorkflowFailed", sub: "ProcessingWorkflowError", src: "vod-dev-processing.asl.json", iam: "—", desc: "Đánh dấu execution Processing là Failed." },
+
+      pb_start:   { icon: "start", kind: "Start", aws: "done", awsTxt: "SFN Entry ✅", title: "Start", sub: "<guid>-publishing", src: "vod-dev-publish-trigger", iam: "Standard Workflow", desc: "Khởi chạy bởi PublishTrigger sau khi EventBridge nhận sự kiện MediaConvert COMPLETE." },
+      pb_val:     { icon: "lambda", kind: "Task · Lambda", aws: "done", awsTxt: "Publish #1 ✅", title: "OutputValidate", sub: "vod-dev-output-validate", src: "lambdas/vod-dev-output-validate", iam: "dynamodb:GetItem · mediaconvert:GetJob", desc: "Đọc bản ghi DynamoDB và ánh xạ playlist .m3u8 sang URL CloudFront HTTPS." },
+      pb_c_arc:   { icon: "choice", kind: "Choice", aws: "done", awsTxt: "JSONata ✅", title: "ArchiveChoice", sub: "GLACIER / DEEP_ARCHIVE ?", src: "vod-dev-publishing.asl.json", iam: "Choice state", desc: "Kiểm tra có gắn tag lưu trữ lạnh cho video nguồn trong Source S3 hay không." },
+      pb_arc:     { icon: "s3", kind: "Task · Lambda", aws: "done", awsTxt: "Optional ✅", title: "ArchiveSource", sub: "vod-dev-archive-source", src: "lambdas/vod-dev-archive-source", iam: "s3:PutObjectTagging", desc: "Gắn object tag archive=GLACIER hoặc DEEP_ARCHIVE." },
+      pb_c_mp:    { icon: "choice", kind: "Choice", aws: "done", awsTxt: "JSONata ✅", title: "MediaPackageChoice", sub: "enableMediaPackage == true ?", src: "vod-dev-publishing.asl.json", iam: "Choice state", desc: "Kiểm tra có đăng ký asset vào MediaPackage VOD (Chặng 4) hay bỏ qua." },
+      pb_mp:      { icon: "mediapackage", kind: "Task · Lambda", aws: "optional", awsTxt: "Chặng 4 ⬜", title: "MediaPackageAssets", sub: "vod-dev-mediapackage-assets", src: "lambdas/vod-dev-mediapackage-assets", iam: "mediapackage-vod:CreateAsset", desc: "Tạo Asset trong MediaPackage VOD Packaging Group." },
+      pb_ddb:     { icon: "dynamodb", kind: "Task · Lambda", aws: "done", awsTxt: "Publish #2 ✅", title: "DynamoUpdate", sub: "vod-dev-dynamo-update", src: "lambdas/vod-dev-dynamo-update", iam: "dynamodb:UpdateItem", desc: "Cập nhật workflowStatus='Complete', hlsUrl và endTime vào DynamoDB." },
+      pb_c_sqs:   { icon: "choice", kind: "Choice", aws: "done", awsTxt: "JSONata ✅", title: "SqsChoice", sub: "enableSqs == true ?", src: "vod-dev-publishing.asl.json", iam: "Choice state", desc: "Kiểm tra có đẩy payload kết quả vào SQS queue hay không." },
+      pb_sqs:     { icon: "sqs", kind: "Task · Lambda", aws: "done", awsTxt: "Publish #3 ✅", title: "SqsPublish", sub: "vod-dev-sqs-publish", src: "lambdas/vod-dev-sqs-publish", iam: "sqs:SendMessage (vod-dev-output)", desc: "Gửi JSON hoàn chỉnh của job vào SQS vod-dev-output." },
+      pb_c_sns:   { icon: "choice", kind: "Choice", aws: "done", awsTxt: "JSONata ✅", title: "SnsChoice", sub: "enableSns == true ?", src: "vod-dev-publishing.asl.json", iam: "Choice state", desc: "Kiểm tra có gửi email hoàn tất kèm link CloudFront hay không." },
+      pb_sns:     { icon: "sns", kind: "Task · Lambda", aws: "done", awsTxt: "Publish #4 ✅", title: "SnsPublish", sub: "vod-dev-sns-publish", src: "lambdas/vod-dev-sns-publish", iam: "sns:Publish (vod-dev-publish)", desc: "Gửi email thông báo phát video qua SNS topic vod-dev-publish." },
+      pb_end:     { icon: "end", kind: "Succeed", aws: "done", awsTxt: "SFN End ✅", title: "PublishComplete", sub: "Succeed", src: "vod-dev-publishing.asl.json", iam: "—", desc: "Hoàn tất toàn bộ pipeline VOD!" },
+      pb_err:     { icon: "error", kind: "Task · Catch", aws: "done", awsTxt: "States.ALL ✅", title: "ErrorHandler", sub: "vod-dev-error-handler", src: "lambdas/vod-dev-error-handler", iam: "dynamodb:UpdateItem · sns:Publish", desc: "Xử lý lỗi của SFN Publishing." },
+      pb_fail:    { icon: "fail", kind: "Fail", aws: "done", awsTxt: "SFN Fail ✅", title: "WorkflowFailed", sub: "PublishingWorkflowError", src: "vod-dev-publishing.asl.json", iam: "—", desc: "Đánh dấu execution Publishing là Failed." }
+    };
+
+    const GRAPHS = {
+      overview: {
+        width: 820,
+        height: 925,
+        nodes: [
+          { id: "s3_source",   x: 235, y: 40,  w: 255, h: 64, shape: "task", accent: "#3F8624" },
+          { id: "l_sfn_trig",  x: 235, y: 134, w: 255, h: 64, shape: "task", accent: "#ED7100" },
+          { id: "sfn_ingest",  x: 235, y: 234, w: 265, h: 68, shape: "sfn",  accent: "#E7157B" },
+          { id: "sfn_process", x: 235, y: 336, w: 265, h: 68, shape: "sfn",  accent: "#E7157B" },
+          { id: "mediaconvert",x: 235, y: 438, w: 265, h: 64, shape: "task", accent: "#D86613" },
+          { id: "eventbridge", x: 235, y: 544, w: 235, h: 72, shape: "choice", accent: "#D6247C" },
+          { id: "l_pub_trig",  x: 235, y: 652, w: 255, h: 64, shape: "task", accent: "#ED7100" },
+          { id: "sfn_publish", x: 235, y: 750, w: 265, h: 68, shape: "sfn",  accent: "#E7157B" },
+          { id: "out_cdn",     x: 120, y: 866, w: 215, h: 64, shape: "task", accent: "#8C4FFF" },
+          { id: "out_ddb",     x: 355, y: 866, w: 210, h: 64, shape: "task", accent: "#3B48CC" },
+          { id: "out_notify",  x: 590, y: 866, w: 215, h: 64, shape: "task", accent: "#CC2264" },
+          { id: "err_handler", x: 645, y: 544, w: 230, h: 68, shape: "task", accent: "var(--error)" }
+        ],
+        edges: [
+          { id: "e_s3_trig",  from: "s3_source",   to: "l_sfn_trig",  label: "ObjectCreated" },
+          { id: "e_trig_s1",  from: "l_sfn_trig",  to: "sfn_ingest",  label: "StartExecution" },
+          { id: "e_s1_s2",    from: "sfn_ingest",  to: "sfn_process", label: "ProcessExecute" },
+          { id: "e_s2_mc",    from: "sfn_process", to: "mediaconvert",label: "CreateJob" },
+          { id: "e_mc_eb",    from: "mediaconvert",to: "eventbridge", label: "State Change" },
+          { id: "e_eb_pub",   from: "eventbridge", to: "l_pub_trig",  label: "COMPLETE", exit: "bottom" },
+          { id: "e_pub_s3",   from: "l_pub_trig",  to: "sfn_publish", label: "StartExecution" },
+          { id: "e_s3_cdn",   from: "sfn_publish", to: "out_cdn",     exit: "bottom", entry: "top" },
+          { id: "e_s3_ddb",   from: "sfn_publish", to: "out_ddb",     exit: "bottom", entry: "top" },
+          { id: "e_s3_not",   from: "sfn_publish", to: "out_notify",  exit: "bottom", entry: "top" },
+          { id: "e_eb_err",   from: "eventbridge", to: "err_handler", label: "ERROR", exit: "right", entry: "left", kind: "catch" },
+          { id: "e_s1_err",   from: "sfn_ingest",  to: "err_handler", label: "Catch", exit: "right", entry: "top", viaX: 645, kind: "catch" },
+          { id: "e_s2_err",   from: "sfn_process", to: "err_handler", exit: "right", entry: "top", viaX: 645, kind: "catch" },
+          { id: "e_s3_err",   from: "sfn_publish", to: "err_handler", exit: "right", entry: "bottom", viaX: 645, kind: "catch" }
+        ]
+      },
+
+      ingest: {
+        width: 815,
+        height: 755,
+        nodes: [
+          { id: "in_start",  x: 220, y: 36,  w: 115, h: 38, shape: "pill", accent: "#0284C7" },
+          { id: "in_val",    x: 220, y: 114, w: 230, h: 64, shape: "task", accent: "#ED7100" },
+          { id: "in_mi",     x: 220, y: 208, w: 230, h: 64, shape: "task", accent: "#ED7100" },
+          { id: "in_ddb",    x: 220, y: 302, w: 230, h: 64, shape: "task", accent: "#3B48CC" },
+          { id: "in_choice", x: 220, y: 404, w: 195, h: 70, shape: "choice", accent: "#D97706" },
+          { id: "in_sns",    x: 458, y: 498, w: 190, h: 62, shape: "task", accent: "#CC2264" },
+          { id: "in_exec",   x: 220, y: 592, w: 230, h: 64, shape: "task", accent: "#E7157B" },
+          { id: "in_end",    x: 220, y: 684, w: 115, h: 38, shape: "pill", accent: "#16A34A" },
+          { id: "in_err",    x: 695, y: 592, w: 195, h: 64, shape: "task", accent: "var(--error)" },
+          { id: "in_fail",   x: 695, y: 684, w: 165, h: 38, shape: "fail", accent: "var(--error)" }
+        ],
+        edges: [
+          { id: "ei_0", from: "in_start",  to: "in_val" },
+          { id: "ei_1", from: "in_val",    to: "in_mi" },
+          { id: "ei_2", from: "in_mi",     to: "in_ddb" },
+          { id: "ei_3", from: "in_ddb",    to: "in_choice" },
+          { id: "ei_4_t", from: "in_choice", to: "in_sns", label: "enableSns=true", exit: "right", entry: "top" },
+          { id: "ei_4_d", from: "in_choice", to: "in_exec", label: "Default", exit: "bottom", entry: "top" },
+          { id: "ei_5", from: "in_sns",    to: "in_exec", exit: "bottom", entry: "top" },
+          { id: "ei_6", from: "in_exec",   to: "in_end" },
+          { id: "ei_c1", from: "in_val",  to: "in_err", exit: "right", entry: "left", viaX: 576, kind: "catch", label: "Catch States.ALL" },
+          { id: "ei_c2", from: "in_mi",   to: "in_err", exit: "right", entry: "left", viaX: 576, kind: "catch" },
+          { id: "ei_c3", from: "in_ddb",  to: "in_err", exit: "right", entry: "left", viaX: 576, kind: "catch" },
+          { id: "ei_c4", from: "in_sns",  to: "in_err", exit: "right", entry: "left", viaX: 576, kind: "catch" },
+          { id: "ei_c5", from: "in_exec", to: "in_err", exit: "right", entry: "left", viaX: 576, kind: "catch" },
+          { id: "ei_f",  from: "in_err",  to: "in_fail", kind: "catch" }
+        ]
+      },
+
+      processing: {
+        width: 815,
+        height: 985,
+        nodes: [
+          { id: "pr_start",   x: 220, y: 34,  w: 115, h: 38, shape: "pill", accent: "#0284C7" },
+          { id: "pr_prof",    x: 220, y: 112, w: 230, h: 64, shape: "task", accent: "#ED7100" },
+          { id: "pr_c_prof",  x: 220, y: 214, w: 220, h: 70, shape: "choice", accent: "#D97706" },
+          { id: "pr_custom",  x: 458, y: 308, w: 190, h: 58, shape: "pass", accent: "#64748B" },
+          { id: "pr_missing", x: 695, y: 214, w: 195, h: 58, shape: "pass", accent: "var(--error)" },
+          { id: "pr_c_acc",   x: 220, y: 402, w: 230, h: 70, shape: "choice", accent: "#D97706" },
+          { id: "pr_std",     x: 458, y: 494, w: 190, h: 58, shape: "pass", accent: "#64748B" },
+          { id: "pr_c_fc",    x: 220, y: 588, w: 215, h: 70, shape: "choice", accent: "#D97706" },
+          { id: "pr_skipfc",  x: 458, y: 680, w: 190, h: 58, shape: "pass", accent: "#64748B" },
+          { id: "pr_enc",     x: 220, y: 774, w: 230, h: 64, shape: "task", accent: "#D86613" },
+          { id: "pr_ddb",     x: 220, y: 866, w: 230, h: 64, shape: "task", accent: "#3B48CC" },
+          { id: "pr_end",     x: 220, y: 946, w: 115, h: 38, shape: "pill", accent: "#16A34A" },
+          { id: "pr_err",     x: 695, y: 774, w: 195, h: 64, shape: "task", accent: "var(--error)" },
+          { id: "pr_fail",    x: 695, y: 866, w: 165, h: 38, shape: "fail", accent: "var(--error)" }
+        ],
+        edges: [
+          { id: "ep_0",   from: "pr_start",  to: "pr_prof" },
+          { id: "ep_1",   from: "pr_prof",   to: "pr_c_prof" },
+          { id: "ep_2_s", from: "pr_c_prof", to: "pr_c_acc", label: "Standard (720/1080/2160)" },
+          { id: "ep_2_c", from: "pr_c_prof", to: "pr_custom", label: "Custom", exit: "right", entry: "top" },
+          { id: "ep_2_m", from: "pr_c_prof", to: "pr_missing", label: "Missing", exit: "right", entry: "left", kind: "catch" },
+          { id: "ep_2_cx",from: "pr_custom", to: "pr_c_acc", exit: "bottom", entry: "top" },
+          { id: "ep_3_t", from: "pr_c_acc",  to: "pr_c_fc", label: "ENABLED" },
+          { id: "ep_3_d", from: "pr_c_acc",  to: "pr_std", label: "Default", exit: "right", entry: "top" },
+          { id: "ep_3_dx",from: "pr_std",    to: "pr_c_fc", exit: "bottom", entry: "top" },
+          { id: "ep_4_t", from: "pr_c_fc",   to: "pr_enc", label: "true" },
+          { id: "ep_4_d", from: "pr_c_fc",   to: "pr_skipfc", label: "Default", exit: "right", entry: "top" },
+          { id: "ep_4_dx",from: "pr_skipfc", to: "pr_enc", exit: "bottom", entry: "top" },
+          { id: "ep_5",   from: "pr_enc",    to: "pr_ddb" },
+          { id: "ep_6",   from: "pr_ddb",    to: "pr_end" },
+          { id: "ep_cm",  from: "pr_missing",to: "pr_err", kind: "catch" },
+          { id: "ep_c1",  from: "pr_prof",   to: "pr_err", exit: "right", entry: "left", viaX: 576, kind: "catch", label: "Catch" },
+          { id: "ep_c2",  from: "pr_enc",    to: "pr_err", exit: "right", entry: "left", viaX: 576, kind: "catch" },
+          { id: "ep_c3",  from: "pr_ddb",    to: "pr_err", exit: "right", entry: "left", viaX: 576, kind: "catch" },
+          { id: "ep_f",   from: "pr_err",    to: "pr_fail", kind: "catch" }
+        ]
+      },
+
+      publishing: {
+        width: 815,
+        height: 1030,
+        nodes: [
+          { id: "pb_start",  x: 220, y: 34,  w: 115, h: 38, shape: "pill", accent: "#0284C7" },
+          { id: "pb_val",    x: 220, y: 112, w: 230, h: 64, shape: "task", accent: "#ED7100" },
+          { id: "pb_c_arc",  x: 220, y: 208, w: 195, h: 70, shape: "choice", accent: "#D97706" },
+          { id: "pb_arc",    x: 458, y: 296, w: 190, h: 60, shape: "task", accent: "#3F8624" },
+          { id: "pb_c_mp",   x: 220, y: 384, w: 210, h: 70, shape: "choice", accent: "#D97706" },
+          { id: "pb_mp",     x: 458, y: 472, w: 195, h: 60, shape: "task", accent: "#7A47D7" },
+          { id: "pb_ddb",    x: 220, y: 560, w: 230, h: 64, shape: "task", accent: "#3B48CC" },
+          { id: "pb_c_sqs",  x: 220, y: 654, w: 195, h: 70, shape: "choice", accent: "#D97706" },
+          { id: "pb_sqs",    x: 458, y: 742, w: 190, h: 60, shape: "task", accent: "#B5206A" },
+          { id: "pb_c_sns",  x: 220, y: 830, w: 195, h: 70, shape: "choice", accent: "#D97706" },
+          { id: "pb_sns",    x: 458, y: 914, w: 190, h: 60, shape: "task", accent: "#CC2264" },
+          { id: "pb_end",    x: 220, y: 992, w: 165, h: 38, shape: "pill", accent: "#16A34A" },
+          { id: "pb_err",    x: 695, y: 830, w: 195, h: 64, shape: "task", accent: "var(--error)" },
+          { id: "pb_fail",   x: 695, y: 918, w: 165, h: 38, shape: "fail", accent: "var(--error)" }
+        ],
+        edges: [
+          { id: "eb_0",   from: "pb_start", to: "pb_val" },
+          { id: "eb_1",   from: "pb_val",   to: "pb_c_arc" },
+          { id: "eb_2_t", from: "pb_c_arc", to: "pb_arc", label: "GLACIER / DEEP", exit: "right", entry: "top" },
+          { id: "eb_2_d", from: "pb_c_arc", to: "pb_c_mp", label: "Default" },
+          { id: "eb_2_tx",from: "pb_arc",   to: "pb_c_mp", exit: "bottom", entry: "top" },
+          { id: "eb_3_t", from: "pb_c_mp",  to: "pb_mp", label: "enable=true", exit: "right", entry: "top" },
+          { id: "eb_3_d", from: "pb_c_mp",  to: "pb_ddb", label: "Default" },
+          { id: "eb_3_tx",from: "pb_mp",    to: "pb_ddb", exit: "bottom", entry: "top" },
+          { id: "eb_4",   from: "pb_ddb",   to: "pb_c_sqs" },
+          { id: "eb_5_t", from: "pb_c_sqs", to: "pb_sqs", label: "enableSqs=true", exit: "right", entry: "top" },
+          { id: "eb_5_d", from: "pb_c_sqs", to: "pb_c_sns", label: "Default" },
+          { id: "eb_5_tx",from: "pb_sqs",   to: "pb_c_sns", exit: "bottom", entry: "top" },
+          { id: "eb_6_t", from: "pb_c_sns", to: "pb_sns", label: "enableSns=true", exit: "right", entry: "top" },
+          { id: "eb_6_d", from: "pb_c_sns", to: "pb_end", label: "Default" },
+          { id: "eb_6_tx",from: "pb_sns",   to: "pb_end", exit: "bottom", entry: "top" },
+          { id: "eb_c1",  from: "pb_val",   to: "pb_err", exit: "right", entry: "left", viaX: 576, kind: "catch", label: "Catch" },
+          { id: "eb_c2",  from: "pb_ddb",   to: "pb_err", exit: "right", entry: "left", viaX: 576, kind: "catch" },
+          { id: "eb_c3",  from: "pb_sqs",   to: "pb_err", exit: "right", entry: "left", viaX: 576, kind: "catch" },
+          { id: "eb_c4",  from: "pb_sns",   to: "pb_err", exit: "right", entry: "left", viaX: 576, kind: "catch" },
+          { id: "eb_f",   from: "pb_err",   to: "pb_fail", kind: "catch" }
+        ]
+      }
+    };
+
+    const PRESETS = {
+      portrait: { file: "sample.mp4", w: 576, h: 1024, dur: 15.2, size: 4210500, hasAudio: true, codec: "AVC", tpl: "vod-dev-720p-hls", rungs: ["720p", "540p", "360p", "270p"] },
+      hd1080:   { file: "trailer-1080p.mp4", w: 1920, h: 1080, dur: 18.4, size: 14820110, hasAudio: true, codec: "AVC", tpl: "vod-dev-1080p-hls", rungs: ["1080p", "720p", "540p", "360p", "270p"] },
+      uhd4k:    { file: "master-4k.mov", w: 3840, h: 2160, dur: 12.0, size: 28410200, hasAudio: true, codec: "AVC", tpl: "vod-dev-2160p-hls", rungs: ["2160p", "1080p", "720p", "540p", "360p", "270p"] },
+      corrupt:  { file: "corrupt-audio.mp4", w: 0, h: 0, dur: 0, size: 18240, hasAudio: true, codec: "NONE", tpl: null, rungs: [] }
+    };
+
+    let sim = {
+      activeGraph: "overview",
+      selectedId: "s3_source",
+      steps: [],
+      cursor: -1,
+      timer: null,
+      nodeStates: {},
+      edgeStates: {},
+      nodeIO: {},
+      ddbItem: {},
+      logs: [],
+      guid: "",
+      jobId: ""
+    };
+
+    function renderLegend() {
+      const keys = ["s3", "lambda", "sfn", "mediaconvert", "eventbridge", "dynamodb", "cloudfront", "sns", "sqs", "mediapackage"];
+      const el = document.getElementById("service-legend");
+      el.innerHTML = `<span class="font-medium text-[var(--foreground)]">Logo dịch vụ:</span>` + keys.map((k) => {
+        const ico = SERVICE_ICONS[k];
+        return `<span class="inline-flex items-center gap-1.5">${renderIcon(k, 18)}<span>${ico.label}</span></span>`;
+      }).join("");
+    }
+
+    function makeGuid() {
+      const hex = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).slice(1);
+      return `${hex()}${hex()}-${hex()}-4${hex().slice(1)}-${hex()}-${hex()}${hex()}${hex()}`;
+    }
+
+    function getCfg() {
+      return {
+        preset: PRESETS[document.getElementById("cfg-file").value],
+        presetKey: document.getElementById("cfg-file").value,
+        ebMode: document.getElementById("cfg-eb").value,
+        trigger: document.getElementById("cfg-trigger").value,
+        archive: document.getElementById("cfg-archive").value,
+        sns: document.getElementById("cfg-sns").checked,
+        sqs: document.getElementById("cfg-sqs").checked,
+        frame: document.getElementById("cfg-frame").checked,
+        mp: document.getElementById("cfg-mp").checked,
+        autoFollow: document.getElementById("cfg-autofollow").checked
+      };
+    }
+
+    function buildPlan() {
+      const c = getCfg();
+      const guid = makeGuid();
+      const jobId = `1797410${Math.floor(100000 + Math.random() * 899999)}-abc123`;
+      const now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+      const srcBucket = "vod-dev-source-<PROJECT_ID>";
+      const destBucket = "vod-dev-destination-<PROJECT_ID>";
+      const cfDomain = "<CLOUDFRONT_DOMAIN>";
+      const uploadKey = c.trigger === "MetadataFile" ? `${c.preset.file.split(".")[0]}.json` : c.preset.file;
+
+      const baseIn = { guid, srcBucket, srcVideo: uploadKey, startTime: now, workflowStatus: "Ingest" };
+      const validated = {
+        ...baseIn,
+        srcVideo: c.preset.file,
+        srcVideoSize: c.preset.size,
+        destBucket,
+        cloudFront: cfDomain,
+        archiveSource: c.archive,
+        frameCapture: c.frame,
+        enableSns: c.sns,
+        enableSqs: c.sqs,
+        enableMediaPackage: c.mp,
+        workflowName: "vod-dev",
+        workflowTrigger: c.trigger,
+        ...(c.trigger === "MetadataFile" ? { srcMetadataFile: uploadKey } : {})
+      };
+
+      const steps = [];
+
+      steps.push({
+        graph: "overview", nodes: ["s3_source"], edges: [], status: "done",
+        msg: `Upload ${uploadKey} vào ${srcBucket}`,
+        input: { action: "s3:PutObject", bucket: srcBucket, key: uploadKey },
+        output: { Records: [{ eventName: "ObjectCreated:Put", s3: { bucket: { name: srcBucket }, object: { key: uploadKey } } }] }
+      });
+
+      steps.push({
+        graph: "overview", nodes: ["l_sfn_trig"], edges: ["e_s3_trig"], status: "done",
+        msg: `SfnTrigger sinh guid=${guid.slice(0, 8)}... -> StartExecution`,
+        input: { Records: [{ s3: { bucket: { name: srcBucket }, object: { key: uploadKey } } }] },
+        output: { startedExecutions: [{ guid, executionArn: `arn:aws:states:ap-southeast-1:<PROJECT_ID>:execution:vod-dev-ingest:${guid}-ingest` }] }
+      });
+
+      steps.push({
+        graph: "ingest", nodes: ["in_start", "in_val", "sfn_ingest"], edges: ["e_trig_s1", "ei_0"], status: "done",
+        msg: `InputValidate OK (${c.preset.file}, mode=${c.trigger})`,
+        input: baseIn,
+        output: validated
+      });
+
+      if (c.presetKey === "corrupt") {
+        const errP = { guid, Error: "RuntimeError", Cause: "ValueError: Source media does not contain a Video track." };
+        steps.push({
+          graph: "ingest", nodes: ["in_mi", "sfn_ingest"], edges: ["ei_1"], status: "error",
+          msg: "MediaInfo lỗi: không tìm thấy Video track -> Catch States.ALL",
+          input: validated,
+          output: errP
+        });
+        steps.push({
+          graph: "ingest", nodes: ["in_err", "in_fail", "err_handler"], edges: ["ei_c2", "ei_f", "e_s1_err"], status: "error",
+          msg: "ErrorHandler ghi DynamoDB ERROR + gửi email SNS vod-dev-error",
+          input: errP,
+          output: { guid, workflowStatus: "ERROR", errorMessage: errP.Cause, timestamp: now },
+          ddbUpdate: { guid, srcVideo: c.preset.file, workflowStatus: "ERROR", errorMessage: errP.Cause, endTime: now }
+        });
+        return { guid, jobId, steps, finalState: "FAILED_INGEST" };
+      }
+
+      const withMi = {
+        ...validated,
+        srcMediainfo: { container: "MPEG-4", duration: c.preset.dur, width: c.preset.w, height: c.preset.h, codec: c.preset.codec, frameRate: 30, hasAudio: c.preset.hasAudio }
+      };
+
+      steps.push({
+        graph: "ingest", nodes: ["in_mi"], edges: ["ei_1"], status: "done",
+        msg: `MediaInfo: ${c.preset.w}×${c.preset.h}, ${c.preset.dur}s`,
+        input: validated,
+        output: withMi
+      });
+
+      steps.push({
+        graph: "ingest", nodes: ["in_ddb"], edges: ["ei_2"], status: "done",
+        msg: "DynamoUpdate lưu trạng thái Ingest",
+        input: withMi,
+        output: withMi,
+        ddbUpdate: withMi
+      });
+
+      if (c.sns) {
+        steps.push({
+          graph: "ingest", nodes: ["in_choice", "in_sns"], edges: ["ei_3", "ei_4_t"], status: "done",
+          msg: "SnsChoice (enableSns=true) -> SnsPublish vod-dev-ingest",
+          input: withMi,
+          output: withMi
+        });
+      } else {
+        steps.push({
+          graph: "ingest", nodes: ["in_choice"], edges: ["ei_3"], status: "done",
+          msg: "SnsChoice (Default) -> bỏ qua SnsPublish",
+          input: withMi,
+          output: withMi
+        });
+      }
+
+      const procIn = { ...withMi, workflowStatus: "Processing" };
+      steps.push({
+        graph: "ingest", nodes: ["in_exec", "in_end"], edges: [c.sns ? "ei_5" : "ei_4_d", "ei_6"], status: "done",
+        msg: `ProcessExecute -> StartExecution(${guid.slice(0, 8)}-processing)`,
+        input: withMi,
+        output: { ...procIn, processingExecutionArn: `arn:aws:states:ap-southeast-1:<PROJECT_ID>:execution:vod-dev-processing:${guid}-processing` }
+      });
+
+      const profiled = { ...procIn, jobTemplate: c.preset.tpl, isPortrait: c.preset.h > c.preset.w, hasAudio: c.preset.hasAudio, acceleratedTranscoding: "DISABLED", inputRotate: "AUTO" };
+      steps.push({
+        graph: "processing", nodes: ["pr_start", "pr_prof", "sfn_process"], edges: ["e_s1_s2", "ep_0"], status: "done",
+        msg: `Profiler chọn ${c.preset.tpl} (isPortrait=${profiled.isPortrait})`,
+        input: procIn,
+        output: profiled
+      });
+
+      steps.push({
+        graph: "processing", nodes: ["pr_c_prof", "pr_c_acc", "pr_std", "pr_c_fc", ...(c.frame ? [] : ["pr_skipfc"])],
+        edges: ["ep_1", "ep_2_s", "ep_3_d", "ep_3_dx", ...(c.frame ? ["ep_4_t"] : ["ep_4_d", "ep_4_dx"])],
+        status: "done",
+        msg: `Choice Guards: ${c.preset.tpl} · Accel=DISABLED · frameCapture=${c.frame}`,
+        input: profiled,
+        output: profiled
+      });
+
+      const encoded = { ...profiled, encodeJobId: jobId };
+      steps.push({
+        graph: "processing", nodes: ["pr_enc"], edges: [], status: "done",
+        msg: `EncodeJobSubmit tạo MediaConvert job ${jobId}`,
+        input: profiled,
+        output: encoded
+      });
+
+      steps.push({
+        graph: "processing", nodes: ["pr_ddb", "pr_end"], edges: ["ep_5", "ep_6"], status: "done",
+        msg: "DynamoUpdate lưu encodeJobId -> kết thúc vod-dev-processing",
+        input: encoded,
+        output: encoded,
+        ddbUpdate: encoded
+      });
+
+      if (c.ebMode === "current") {
+        steps.push({
+          graph: "overview", nodes: ["mediaconvert"], edges: ["e_s2_mc"], status: "done",
+          msg: `MediaConvert hoàn tất transcode (${c.preset.rungs.join("/")})`,
+          input: { JobTemplate: c.preset.tpl, FileInput: `s3://${srcBucket}/${c.preset.file}` },
+          output: { status: "COMPLETE", jobId, userMetadata: { guid, workflow: "vod-dev" } }
+        });
+        steps.push({
+          graph: "overview", nodes: ["eventbridge"], edges: ["e_mc_eb"], status: "blocked",
+          msg: "DỪNG TẠI BƯỚC 9.2: EventBridge chưa có Rule nên Publishing chưa chạy!",
+          input: { source: "aws.mediaconvert", detail: { status: "COMPLETE", jobId, userMetadata: { guid, workflow: "vod-dev" } } },
+          output: { matchedRules: 0, actionRequired: "Tạo 2 EventBridge Rules ở Bước 9.2" }
+        });
+        return { guid, jobId, steps, finalState: "STOPPED_AT_9_2" };
+      }
+
+      if (c.ebMode === "mc_error") {
+        const ebErr = { source: "aws.mediaconvert", "detail-type": "MediaConvert Job State Change", detail: { jobId, status: "ERROR", errorCode: 1517, errorMessage: "Input video stream decode failed (simulated).", userMetadata: { guid, workflow: "vod-dev" } } };
+        steps.push({
+          graph: "overview", nodes: ["mediaconvert"], edges: ["e_s2_mc"], status: "error",
+          msg: `MediaConvert job ${jobId} báo ERROR`,
+          input: { JobTemplate: c.preset.tpl },
+          output: ebErr.detail
+        });
+        steps.push({
+          graph: "overview", nodes: ["eventbridge", "err_handler"], edges: ["e_mc_eb", "e_eb_err"], status: "error",
+          msg: "EventBridge Rule ERROR -> ErrorHandler ghi DynamoDB & gửi SNS vod-dev-error",
+          input: ebErr,
+          output: { guid, workflowStatus: "ERROR", errorMessage: ebErr.detail.errorMessage, timestamp: now },
+          ddbUpdate: { ...encoded, workflowStatus: "ERROR", errorMessage: ebErr.detail.errorMessage, endTime: now }
+        });
+        return { guid, jobId, steps, finalState: "MC_ERROR_HANDLED" };
+      }
+
+      const masterBase = c.preset.file.replace(/\.[^.]+$/, "");
+      const masterS3 = `s3://${destBucket}/${guid}/hls/${masterBase}.m3u8`;
+      const cfUrl = `https://${cfDomain}/${guid}/hls/${masterBase}.m3u8`;
+      const ebComplete = {
+        source: "aws.mediaconvert",
+        "detail-type": "MediaConvert Job State Change",
+        detail: { jobId, status: "COMPLETE", userMetadata: { guid, workflow: "vod-dev", jobTemplate: c.preset.tpl }, outputGroupDetails: [{ type: "HLS_GROUP", playlistFilePaths: [masterS3] }] }
+      };
+
+      steps.push({
+        graph: "overview", nodes: ["mediaconvert"], edges: ["e_s2_mc"], status: "done",
+        msg: `MediaConvert hoàn tất ABR HLS (${c.preset.rungs.join("/")})`,
+        input: { JobTemplate: c.preset.tpl, FileInput: `s3://${srcBucket}/${c.preset.file}` },
+        output: ebComplete.detail
+      });
+
+      steps.push({
+        graph: "overview", nodes: ["eventbridge", "l_pub_trig"], edges: ["e_mc_eb", "e_eb_pub"], status: "done",
+        msg: "EventBridge COMPLETE -> PublishTrigger khởi chạy vod-dev-publishing",
+        input: ebComplete,
+        output: { guid, encodeJobId: jobId, encodeStatus: "COMPLETE", outputGroupDetails: ebComplete.detail.outputGroupDetails }
+      });
+
+      const valOut = { ...encoded, hlsPlaylist: masterS3, hlsUrl: cfUrl, outputPlaylists: [masterS3], workflowStatus: "Complete", endTime: now };
+      steps.push({
+        graph: "publishing", nodes: ["pb_start", "pb_val", "sfn_publish"], edges: ["e_pub_s3", "eb_0"], status: "done",
+        msg: `OutputValidate tạo URL CloudFront: ${cfUrl}`,
+        input: { guid, encodeJobId: jobId },
+        output: valOut
+      });
+
+      const afterOpt = {
+        ...valOut,
+        ...(c.archive !== "DISABLED" ? { archiveTagged: c.archive } : {}),
+        ...(c.mp ? { mediaPackageAssetId: guid } : {})
+      };
+      steps.push({
+        graph: "publishing",
+        nodes: ["pb_c_arc", ...(c.archive !== "DISABLED" ? ["pb_arc"] : []), "pb_c_mp", ...(c.mp ? ["pb_mp"] : [])],
+        edges: ["eb_1", ...(c.archive !== "DISABLED" ? ["eb_2_t", "eb_2_tx"] : ["eb_2_d"]), ...(c.mp ? ["eb_3_t", "eb_3_tx"] : ["eb_3_d"])],
+        status: "done",
+        msg: `Archive=${c.archive} · MediaPackage=${c.mp}`,
+        input: valOut,
+        output: afterOpt
+      });
+
+      steps.push({
+        graph: "publishing", nodes: ["pb_ddb"], edges: [], status: "done",
+        msg: "DynamoUpdate lưu trạng thái Complete & CloudFront URL",
+        input: afterOpt,
+        output: afterOpt,
+        ddbUpdate: afterOpt
+      });
+
+      const finalOut = { ...afterOpt, ...(c.sqs ? { sqsMessageId: "msg-99a41b2c" } : {}) };
+      steps.push({
+        graph: "publishing",
+        nodes: ["pb_c_sqs", ...(c.sqs ? ["pb_sqs"] : []), "pb_c_sns", ...(c.sns ? ["pb_sns"] : []), "pb_end"],
+        edges: ["eb_4", ...(c.sqs ? ["eb_5_t", "eb_5_tx"] : ["eb_5_d"]), ...(c.sns ? ["eb_6_t", "eb_6_tx"] : ["eb_6_d"])],
+        status: "done",
+        msg: `SQS=${c.sqs} · SNS=${c.sns} -> PublishComplete`,
+        input: afterOpt,
+        output: finalOut
+      });
+
+      steps.push({
+        graph: "overview",
+        nodes: ["out_cdn", "out_ddb", "out_notify"],
+        edges: ["e_s3_cdn", "e_s3_ddb", "e_s3_not"],
+        status: "done",
+        msg: `Hoàn tất End-to-End! Playback: ${cfUrl}`,
+        input: finalOut,
+        output: { playbackUrl: cfUrl, dynamoKey: guid, sqsDelivered: c.sqs, snsEmailSent: c.sns }
+      });
+
+      return { guid, jobId, steps, finalState: "SUCCEEDED", playbackUrl: cfUrl };
+    }
+
+    function anchor(node, side) {
+      if (side === "top")    return { x: node.x, y: node.y - node.h / 2 };
+      if (side === "bottom") return { x: node.x, y: node.y + node.h / 2 };
+      if (side === "left")   return { x: node.x - node.w / 2, y: node.y };
+      if (side === "right")  return { x: node.x + node.w / 2, y: node.y };
+      return { x: node.x, y: node.y + node.h / 2 };
+    }
+
+    function buildPath(edge, nodeMap) {
+      const a = nodeMap[edge.from];
+      const b = nodeMap[edge.to];
+      const exitSide = edge.exit || "bottom";
+      const entrySide = edge.entry || "top";
+      const p1 = anchor(a, exitSide);
+      const p2 = anchor(b, entrySide);
+
+      let d = "";
+      let lx = (p1.x + p2.x) / 2;
+      let ly = (p1.y + p2.y) / 2;
+
+      if (edge.viaX) {
+        const vx = edge.viaX;
+        d = `M ${p1.x} ${p1.y} L ${vx} ${p1.y} L ${vx} ${p2.y} L ${p2.x} ${p2.y}`;
+        lx = (p1.x + vx) / 2;
+        ly = p1.y - 10;
+      } else if (exitSide === "bottom" && entrySide === "top") {
+        if (Math.abs(p1.x - p2.x) < 2) {
+          d = `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`;
+          lx = p1.x + 8;
+          ly = (p1.y + p2.y) / 2;
+        } else {
+          const midY = (p1.y + p2.y) / 2;
+          d = `M ${p1.x} ${p1.y} L ${p1.x} ${midY} L ${p2.x} ${midY} L ${p2.x} ${p2.y}`;
+          lx = (p1.x + p2.x) / 2;
+          ly = midY - 9;
+        }
+      } else if (exitSide === "right" && entrySide === "top") {
+        d = `M ${p1.x} ${p1.y} L ${p2.x} ${p1.y} L ${p2.x} ${p2.y}`;
+        lx = (p1.x + p2.x) / 2;
+        ly = p1.y - 10;
+      } else if (exitSide === "right" && entrySide === "left") {
+        d = `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`;
+        lx = (p1.x + p2.x) / 2;
+        ly = p1.y - 10;
+      } else {
+        d = `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`;
+      }
+      return { d, lx, ly };
+    }
+
+    function renderGraph() {
+      const spec = GRAPHS[sim.activeGraph];
+      const stage = document.getElementById("graph-stage");
+      stage.style.width = `${spec.width}px`;
+      stage.style.height = `${spec.height}px`;
+      stage.innerHTML = "";
+
+      const nodeMap = {};
+      spec.nodes.forEach((n) => { nodeMap[n.id] = n; });
+
+      const svgNS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(svgNS, "svg");
+      svg.setAttribute("width", spec.width);
+      svg.setAttribute("height", spec.height);
+      svg.setAttribute("viewBox", `0 0 ${spec.width} ${spec.height}`);
+      svg.setAttribute("class", "absolute inset-0 pointer-events-none");
+
+      const defs = document.createElementNS(svgNS, "defs");
+      const markerColors = {
+        muted: "var(--muted-foreground)",
+        done: "var(--success)",
+        running: "var(--primary)",
+        blocked: "var(--warning)",
+        error: "var(--error)",
+        catch: "var(--error)"
+      };
+      for (const [key, color] of Object.entries(markerColors)) {
+        const m = document.createElementNS(svgNS, "marker");
+        m.setAttribute("id", `arr-${key}`);
+        m.setAttribute("viewBox", "0 0 10 10");
+        m.setAttribute("refX", "8.5");
+        m.setAttribute("refY", "5");
+        m.setAttribute("markerWidth", "6");
+        m.setAttribute("markerHeight", "6");
+        m.setAttribute("orient", "auto-start-reverse");
+        const p = document.createElementNS(svgNS, "path");
+        p.setAttribute("d", "M 0 1.5 L 8.5 5 L 0 8.5 z");
+        p.setAttribute("fill", color);
+        m.appendChild(p);
+        defs.appendChild(m);
+      }
+      svg.appendChild(defs);
+
+      for (const edge of spec.edges) {
+        const { d, lx, ly } = buildPath(edge, nodeMap);
+        const es = sim.edgeStates[edge.id];
+        const isCatch = edge.kind === "catch";
+
+        let stroke = isCatch ? "color-mix(in srgb, var(--error) 48%, transparent)" : "color-mix(in srgb, var(--muted-foreground) 48%, transparent)";
+        let marker = isCatch ? "catch" : "muted";
+        let sw = isCatch ? "1.6" : "2";
+        let cls = "";
+
+        if (es === "done") { stroke = "var(--success)"; marker = "done"; sw = "2.5"; }
+        else if (es === "running") { stroke = "var(--primary)"; marker = "running"; sw = "2.8"; cls = "edge-active"; }
+        else if (es === "blocked") { stroke = "var(--warning)"; marker = "blocked"; sw = "2.6"; }
+        else if (es === "error") { stroke = "var(--error)"; marker = "error"; sw = "2.8"; cls = "edge-active"; }
+
+        const path = document.createElementNS(svgNS, "path");
+        path.setAttribute("d", d);
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", stroke);
+        path.setAttribute("stroke-width", sw);
+        path.setAttribute("stroke-linejoin", "round");
+        path.setAttribute("marker-end", `url(#arr-${marker})`);
+        if (isCatch && !es) path.setAttribute("stroke-dasharray", "5 4");
+        if (cls) path.setAttribute("class", cls);
+        svg.appendChild(path);
+
+        if (edge.label) {
+          const lbl = document.createElement("div");
+          lbl.className = "absolute pointer-events-none px-1.5 py-0.5 rounded text-xs font-mono bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)]";
+          lbl.style.left = `${lx}px`;
+          lbl.style.top = `${ly}px`;
+          lbl.style.transform = "translate(-50%, -50%)";
+          lbl.textContent = edge.label;
+          if (es === "done") lbl.style.color = "var(--success)";
+          else if (es === "error" || isCatch) lbl.style.color = "var(--error)";
+          else if (es === "blocked") lbl.style.color = "var(--warning)";
+          stage.appendChild(lbl);
+        }
+      }
+      stage.appendChild(svg);
+
+      for (const n of spec.nodes) {
+        const meta = META[n.id];
+        const st = sim.nodeStates[n.id] || "idle";
+        const isSel = sim.selectedId === n.id;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.style.left = `${n.x - n.w / 2}px`;
+        btn.style.top = `${n.y - n.h / 2}px`;
+        btn.style.width = `${n.w}px`;
+        btn.style.height = `${n.h}px`;
+
+        let stateCls = "bg-[var(--card)] border-[var(--border)]";
+        if (st === "running") stateCls = "node-running";
+        else if (st === "done") stateCls = "tint-success";
+        else if (st === "error") stateCls = "tint-error";
+        else if (st === "blocked") stateCls = "tint-warning";
+
+        if (isSel) stateCls += " tint-selected";
+
+        if (n.shape === "pill" || n.shape === "fail") {
+          btn.className = `sf-node absolute rounded-full border ${stateCls} flex items-center justify-center gap-2 px-2.5 text-xs font-semibold cursor-pointer`;
+          btn.innerHTML = `${renderIcon(meta.icon, 22)}<span class="truncate">${meta.title}</span>`;
+        } else if (n.shape === "choice") {
+          btn.className = `sf-node absolute rounded-xl border-2 border-dashed ${stateCls} flex items-center gap-2 px-2.5 text-left cursor-pointer`;
+          btn.style.borderColor = st === "idle" ? n.accent : "";
+          btn.innerHTML = `
+            ${renderIcon(meta.icon, 28)}
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-semibold truncate">${meta.title}</div>
+              <div class="text-xs font-mono text-[var(--muted-foreground)] truncate">${meta.sub}</div>
+            </div>
+          `;
+        } else {
+          btn.className = `sf-node absolute rounded-lg border ${stateCls} px-2.5 py-1.5 text-left flex items-center gap-2.5 cursor-pointer overflow-hidden`;
+          btn.style.borderLeft = `4px solid ${n.accent}`;
+          let dot = "●", dotColor = "text-[var(--muted-foreground)]";
+          if (st === "running") { dot = "◉"; dotColor = "text-[var(--primary)]"; }
+          else if (st === "done") { dot = "✓"; dotColor = "text-[var(--success)]"; }
+          else if (st === "error") { dot = "✕"; dotColor = "text-[var(--error)]"; }
+          else if (st === "blocked") { dot = "⏸"; dotColor = "text-[var(--warning)]"; }
+
+          btn.innerHTML = `
+            ${renderIcon(meta.icon, 28)}
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-xs font-semibold truncate">${meta.title}</span>
+                <span class="text-xs font-bold shrink-0 ${dotColor}">${dot}</span>
+              </div>
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-xs font-mono text-[var(--muted-foreground)] truncate">${meta.sub}</span>
+                <span class="text-xs shrink-0">${meta.awsTxt.includes("✅") ? "✅" : "⬜"}</span>
+              </div>
+            </div>
+          `;
+        }
+
+        btn.addEventListener("click", () => {
+          sim.selectedId = n.id;
+          renderGraph();
+          renderInspector();
+        });
+        stage.appendChild(btn);
+      }
+    }
+
+    function renderInspector() {
+      const id = sim.selectedId;
+      const m = META[id];
+      const st = sim.nodeStates[id] || "idle";
+      const io = sim.nodeIO[id];
+
+      document.getElementById("insp-icon").innerHTML = renderIcon(m.icon, 36);
+      document.getElementById("insp-kind-badge").textContent = m.kind;
+      document.getElementById("insp-aws-badge").textContent = m.awsTxt;
+      document.getElementById("insp-aws-badge").className = `text-xs px-2 py-0.5 rounded ${m.aws === "done" ? "badge-success" : m.aws === "pending" ? "badge-warning" : "badge-muted"}`;
+      document.getElementById("insp-title").textContent = m.title;
+      document.getElementById("insp-subtitle").textContent = m.sub;
+      document.getElementById("insp-desc").textContent = m.desc;
+      document.getElementById("insp-source").textContent = m.src;
+      document.getElementById("insp-iam").textContent = m.iam;
+
+      const jWrap = document.getElementById("insp-jump-wrap");
+      const jBtn = document.getElementById("insp-jump-btn");
+      if (m.jump) {
+        jWrap.classList.remove("hidden");
+        jBtn.textContent = `Mở đồ thị chi tiết ${m.title} →`;
+        jBtn.onclick = () => switchGraph(m.jump);
+      } else {
+        jWrap.classList.add("hidden");
+      }
+
+      const runBadge = document.getElementById("insp-run-badge");
+      const lbl = {
+        idle: ["Chưa chạy", "badge-muted"],
+        running: ["Đang chạy...", "badge-primary"],
+        done: ["Succeeded", "badge-success"],
+        error: ["Error / Caught", "badge-error"],
+        blocked: ["Blocked tại 9.2", "badge-warning"]
+      }[st] || ["Chưa chạy", "badge-muted"];
+      runBadge.textContent = lbl[0];
+      runBadge.className = `text-xs px-2 py-0.5 rounded-full shrink-0 ${lbl[1]}`;
+
+      document.getElementById("insp-input").textContent = io ? JSON.stringify(io.input, null, 2) : "// Bấm 'Chạy mô phỏng' hoặc 'Từng bước' để xem dữ liệu thực tế";
+      document.getElementById("insp-output").textContent = io ? JSON.stringify(io.output, null, 2) : "// Output của node này sẽ hiển thị tại đây";
+      document.getElementById("ddb-preview").textContent = Object.keys(sim.ddbItem).length ? JSON.stringify(sim.ddbItem, null, 2) : "// Chưa có bản ghi DynamoDB";
+
+      const tl = document.getElementById("timeline-list");
+      tl.innerHTML = sim.logs.length
+        ? sim.logs.map((e, i) => {
+            const b = e.status === "error" ? "badge-error" : e.status === "blocked" ? "badge-warning" : "badge-success";
+            return `<div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] flex items-start justify-between gap-2">
+              <div><span class="font-mono text-[var(--muted-foreground)]">#${i + 1}</span> ${e.msg}</div>
+              <span class="text-xs px-1.5 py-0.5 rounded ${b} shrink-0">${e.status}</span>
+            </div>`;
+          }).join("")
+        : `<div class="text-[var(--muted-foreground)]">Chưa có sự kiện nào được ghi lại.</div>`;
+    }
+
+    function switchGraph(name) {
+      sim.activeGraph = name;
+      document.querySelectorAll(".graph-tab").forEach((b) => {
+        const active = b.dataset.graph === name;
+        b.className = `graph-tab px-3 py-2 border-b-2 cursor-pointer ${active ? "border-[var(--primary)] font-semibold text-[var(--foreground)]" : "border-transparent text-[var(--muted-foreground)]"}`;
+      });
+      renderGraph();
+    }
+
+    function updateStatusHeader(text, cls) {
+      const el = document.getElementById("sim-status-pill");
+      el.textContent = text;
+      el.className = `px-2.5 py-1 rounded-full font-mono text-xs ${cls}`;
+    }
+
+    function prepareIfNeeded() {
+      if (sim.steps.length === 0) {
+        const built = buildPlan();
+        sim.steps = built.steps;
+        sim.finalState = built.finalState;
+        sim.playbackUrl = built.playbackUrl || "";
+        sim.guid = built.guid;
+        sim.jobId = built.jobId;
+        sim.cursor = -1;
+        const gPill = document.getElementById("sim-guid-pill");
+        gPill.textContent = `guid: ${sim.guid.slice(0, 8)}...`;
+        gPill.classList.remove("hidden");
+      }
+    }
+
+    function stepOnce() {
+      prepareIfNeeded();
+      if (sim.cursor >= sim.steps.length - 1) {
+        stopTimer();
+        return false;
+      }
+
+      sim.cursor += 1;
+      const step = sim.steps[sim.cursor];
+      step.nodes.forEach((nid) => { sim.nodeStates[nid] = step.status; sim.nodeIO[nid] = { input: step.input, output: step.output }; });
+      step.edges.forEach((eid) => { sim.edgeStates[eid] = step.status; });
+      if (step.ddbUpdate) sim.ddbItem = step.ddbUpdate;
+      sim.logs.push({ status: step.status, msg: step.msg });
+      sim.selectedId = step.nodes[0];
+
+      if (getCfg().autoFollow && step.graph !== sim.activeGraph) {
+        switchGraph(step.graph);
+      }
+
+      const hasMore = sim.cursor < sim.steps.length - 1;
+      if (hasMore) {
+        const nextStep = sim.steps[sim.cursor + 1];
+        nextStep.nodes.forEach((nid) => { if (!sim.nodeStates[nid]) sim.nodeStates[nid] = "running"; });
+        nextStep.edges.forEach((eid) => { sim.edgeStates[eid] = "running"; });
+        updateStatusHeader(`RUNNING · ${META[nextStep.nodes[0]].title}`, "badge-primary");
+      } else {
+        stopTimer();
+        const box = document.getElementById("playback-box");
+        const badge = document.getElementById("playback-badge");
+        const det = document.getElementById("playback-details");
+        box.classList.remove("hidden");
+
+        if (sim.finalState === "SUCCEEDED") {
+          updateStatusHeader("SUCCEEDED · End-to-End", "badge-success");
+          badge.textContent = "COMPLETE";
+          badge.className = "text-xs px-2 py-0.5 rounded-full badge-success";
+          det.innerHTML = `<div><span class="text-[var(--muted-foreground)]">CloudFront:</span> <span class="text-[var(--link)]">${sim.playbackUrl}</span></div><div><span class="text-[var(--muted-foreground)]">guid:</span> ${sim.guid}</div><div><span class="text-[var(--muted-foreground)]">JobId:</span> ${sim.jobId}</div>`;
+        } else if (sim.finalState === "STOPPED_AT_9_2") {
+          updateStatusHeader("PAUSED AT 9.2 · Thiếu EventBridge", "badge-warning");
+          badge.textContent = "BLOCKED (9.2)";
+          badge.className = "text-xs px-2 py-0.5 rounded-full badge-warning";
+          det.innerHTML = `<div>MediaConvert đã chạy xong job ${sim.jobId}, đang chờ tạo 2 EventBridge Rules ở Bước 9.2 để kích hoạt Publishing.</div>`;
+        } else {
+          updateStatusHeader("FAILED · ErrorHandler đã bắt", "badge-error");
+          badge.textContent = "ERROR HANDLED";
+          badge.className = "text-xs px-2 py-0.5 rounded-full badge-error";
+          det.innerHTML = `<div>vod-dev-error-handler đã ghi workflowStatus="ERROR" vào DynamoDB và gửi email tới SNS vod-dev-error.</div>`;
+        }
+      }
+
+      renderGraph();
+      renderInspector();
+      return hasMore;
+    }
+
+    function stopTimer() {
+      if (sim.timer) { clearInterval(sim.timer); sim.timer = null; }
+      document.getElementById("btn-run").textContent = "▶ Chạy mô phỏng";
+    }
+
+    function resetSim() {
+      stopTimer();
+      sim.steps = [];
+      sim.cursor = -1;
+      sim.nodeStates = {};
+      sim.edgeStates = {};
+      sim.nodeIO = {};
+      sim.ddbItem = {};
+      sim.logs = [];
+      sim.guid = "";
+      sim.jobId = "";
+      document.getElementById("sim-guid-pill").classList.add("hidden");
+      document.getElementById("playback-box").classList.add("hidden");
+      updateStatusHeader("IDLE · Sẵn sàng", "badge-muted");
+      renderGraph();
+      renderInspector();
+    }
+
+    document.getElementById("btn-run").addEventListener("click", () => {
+      if (sim.timer) { stopTimer(); return; }
+      if (sim.steps.length && sim.cursor >= sim.steps.length - 1) resetSim();
+      const speed = Number(document.getElementById("sel-speed").value || 450);
+      document.getElementById("btn-run").textContent = "⏸ Tạm dừng";
+      stepOnce();
+      if (sim.cursor < sim.steps.length - 1) {
+        sim.timer = setInterval(() => { if (!stepOnce()) stopTimer(); }, speed);
+      }
+    });
+
+    document.getElementById("btn-step").addEventListener("click", () => {
+      stopTimer();
+      if (sim.steps.length && sim.cursor >= sim.steps.length - 1) resetSim();
+      stepOnce();
+    });
+
+    document.getElementById("btn-reset").addEventListener("click", resetSim);
+    ["cfg-file", "cfg-eb", "cfg-trigger", "cfg-archive", "cfg-sns", "cfg-sqs", "cfg-frame", "cfg-mp"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", resetSim);
+    });
+
+    document.querySelectorAll(".graph-tab").forEach((btn) => {
+      btn.addEventListener("click", () => switchGraph(btn.dataset.graph));
+    });
+
+    document.querySelectorAll(".insp-tab").forEach((tabBtn) => {
+      tabBtn.addEventListener("click", () => {
+        const target = tabBtn.dataset.tab;
+        document.querySelectorAll(".insp-tab").forEach((b) => {
+          const active = b.dataset.tab === target;
+          b.className = `insp-tab px-2.5 py-1.5 border-b-2 cursor-pointer ${active ? "border-[var(--primary)] font-medium text-[var(--foreground)]" : "border-transparent text-[var(--muted-foreground)]"}`;
+        });
+        ["io", "ddb", "log"].forEach((p) => document.getElementById(`tab-${p}`).classList.toggle("hidden", p !== target));
+      });
+    });
+
+    renderLegend();
+    renderGraph();
+    renderInspector();
+  </script>
+</body>
+</html>
